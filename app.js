@@ -2,7 +2,7 @@
 const app = document.getElementById('app');
 const cfg = window.SHIFTDEZ_CONFIG;
 const db = window.supabase?.createClient(cfg.url,cfg.key);
-const teams = ['Reporters','TV Editorial','Digital Editorial'];
+const teams = ['TV Editorial','Reporters','Digital Editorial'];
 const codes = {X:'Off Day',AL:'Annual Leave',MC:'Medical Leave',CL:'Compassionate Leave',PH:'Public Holiday',RPH:'Replacement Public Holiday',M:'Evening Shift · 3 PM–12 AM',AC:'TV3 · BP 0930, B130',A:'TV3 · BP 0930 (Friday)',DBU:'TV3 · RP 1730, BU8',BUF:'Buletin Utama · Foreign Segment',R1:'TV9 · 7 PM',R2:'TV9 · 7 PM',BD:'Buletin Didik · 7 PM',NL:'Nightline · 12 AM',P:'Parliament',TR:'Training',HRT:'HR Training',PRN:'Election Coverage',KJH:'Karnival Jom Heboh',MM:'Mentor Mentee',BOD:'Book of the Day',MR:'Mockrun',STB:'Standby Reader',JR:'Jom Ronda',K9:'Khas TV9'};
 const esc = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey = date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
@@ -23,13 +23,33 @@ function report(error){notify(error?.message||String(error))}
 function byId(id){return document.getElementById(id)}
 function button(id,label,cls=''){return '<button id="'+id+'" class="'+cls+'">'+esc(label)+'</button>'}
 function bind(id,handler){const node=byId(id);if(node)node.addEventListener('click',async e=>{try{await handler(e)}catch(error){report(error)}})}
-function status(code){
- if(code===undefined||code===null)return {label:'No roster',detail:'No published schedule',type:'unknown'};
- const v=String(code).trim().toUpperCase();
+const readingCodes={Reporters:['A','AC','C','BU','BUF','DBU','R','R1','R2','BD','NL','MR-DBU'],'Digital Editorial':['R','AC','BUF','DBU']};
+const teamCodes={
+ Reporters:{...codes,A:'TV3 · BP 09:30',C:'TV3 · 13:30',BU:'TV3 · 20:00',R:'TV9 · 19:00',PS:'Photoshoot',K9:'Khas TV9','MR-DBU':'Mockrun · DBU'},
+ 'TV Editorial':{A:'07:00–16:00',B1:'12:00–21:00 · BU',B2:'12:00–21:00 · Assist B130',C:'15:00–00:00',LED1:'Lead editor · 11:00–21:00',LED2:'Assistant lead · 12:00–21:00'},
+ 'Digital Editorial':{D1:'07:00–16:00',D2:'15:00–00:00',D3:'12:00–21:00',E:'Editor of the day',R:'News reading',AC:'News reading',BUF:'News reading · BU/F',DBU:'News reading · D/BU',PC:'Podcast',DP:'Digital production',BCP:'Digital production',MJ:'Reporting'}
+};
+function status(code,team='Reporters'){
+ const v=String(code??'').trim().toUpperCase().replace(/^LED +/,'LED');
+ if(code==null)return {label:'No roster',detail:'No published schedule',type:'unknown'};
+ if(['-','–','—'].includes(v))return {label:'No assignment',detail:'Not scheduled for this team',type:'inactive'};
  if(!v)return {label:'On Duty',detail:'Regular Duty',type:'duty'};
- if(v==='X')return {label:'Off Day',detail:codes.X,type:'off'};
+ if(['X','RD'].includes(v))return {label:'Off Day',detail:v==='RD'?'Rest Day':'Off Day',type:'off'};
  if(['AL','MC','CL','PH','RPH'].includes(v))return {label:codes[v],detail:v,type:'leave'};
- return {label:'On Duty',detail:codes[v]||v.split('/').map(c=>codes[c]||c).join(' / '),type:'special'};
+ if(v==='BOD')return {label:'Check roster',detail:'Book of the Day · verify duty',type:'review'};
+ if(team==='Reporters'&&v==='DIGITAL')return {label:'Digital',detail:'Assigned to Digital Editorial',type:'transfer'};
+ const dict={TR:'Training',PRN:'Election coverage',KJH:'Karnival Jom Heboh','PRN SW':'PRN SW','PRN SWAK':'PRN SWAK',...teamCodes[team]};
+ const parts=Object.hasOwn(dict,v)?[v]:v.split('/').map(x=>x.trim());
+ if(parts.some(p=>!Object.hasOwn(dict,p)))return {label:'Check roster',detail:v+' · Verify original',type:'review'};
+ return {label:'On Duty',detail:v+' · '+parts.map(p=>dict[p]).join(' / '),type:parts.some(p=>readingCodes[team]?.includes(p))?'special':'duty'};
+}
+function staffDay(row,team,date){
+ const index=Number(date.slice(-2))-1;
+ const s=status(row.days[index],team);
+ if(s.type!=='transfer')return s;
+ const dest=latest(monthKey(date),'Digital Editorial')?.rows.find(r=>keyName(r.name)===keyName(row.name));
+ const actual=status(dest?.days[index],'Digital Editorial');
+ return {...actual,detail:'Digital Editorial · '+actual.detail,transferred:true};
 }
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
 function shell(title,inner){return '<main><header class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small>'+esc(displayName()||'')+'</small></header>'+title+inner+'</main><nav class="nav">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button data-tab="'+n+'" class="'+(state.tab===n?'active':'')+'"><span>'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>'}
@@ -47,7 +67,7 @@ const profileKey=()=> 'shiftly.profile.'+state.session.user.id;
 function validName(name){
  const n=keyName(name);
  return /^[\p{L}][\p{L} .’'@()-]+$/u.test(n) && !codes[n] &&
- !/^(REPORTERS?|EDITORS?|MULTIMEDIA JOURNALIST|BUSINESS|PUTRAJAYA|DIDIK|TRAINEES?|PAID|DIGITAL|OTHER|NO|NAME|NAMES|BOD|TV EDITORIAL|DIGITAL EDITORIAL|CHRISTMAS|PUBLIC HOLIDAY|OFF DAY|ANNUAL LEAVE|MEDICAL LEAVE|DESK MALAM|TRAINING)$|TOTAL ON DUTY|PREPARED BY|APPROVED BY|EXECUTIVE EDITOR|ASSISTANT EDITOR/.test(n);
+ !/^(REPORTERS?|EDITORS?|MULTIMEDIA JOURNALIST|DAY|DATE|TOTAL|BIZNES|TRAINEE|BUSINESS|PUTRAJAYA|DIDIK|TRAINEES?|PAID|DIGITAL|OTHER|NO|NAME|NAMES|BOD|TV EDITORIAL|DIGITAL EDITORIAL|CHRISTMAS|PUBLIC HOLIDAY|OFF DAY|ANNUAL LEAVE|MEDICAL LEAVE|DESK MALAM|TRAINING)$|TOTAL ON DUTY|PREPARED BY|APPROVED BY|EXECUTIVE EDITOR|ASSISTANT EDITOR/.test(n);
 }
 function latest(month,team){
  const versions=state.versions.filter(v=>v.month===month);
@@ -71,7 +91,7 @@ function latest(month,team){
 function duty(profile,date){
  const roster=profile&&latest(monthKey(date),profile.team);
  const row=roster?.rows.find(r=>keyName(r.name)===keyName(profile.name));
- return status(row?.days?.[Number(date.slice(-2))-1]);
+ return row?staffDay(row,profile.team,date):status(null);
 }
 async function result(request){
  const {data,error}=await request;
@@ -106,7 +126,8 @@ function access(){
 async function refresh(){
  state.role=await result(db.rpc('shiftly_role'));
  if(!state.role){
-   state.versions=[]; state.profile=null; state.admin=false;
+ document.querySelector(".photoView")?.close();
+ state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   state.versions=[]; state.profile=null; state.admin=false;
    access();
    return false;
  }
@@ -143,9 +164,9 @@ function chooseName(team){
  const months=[...new Set(state.versions.map(v=>v.month))].sort().reverse();
  for(const month of months){
    const roster=latest(month,team);
-   if(roster)roster.rows.forEach(row=>names.add(keyName(row.name)));
+   if(roster){roster.rows.forEach(row=>names.add(keyName(row.name)));break;}
  }
- const list=[...names].sort();
+ const list=[...names];
  welcome(`<h1>Choose Your Name</h1><p>${team}</p><input type="search" id="search" placeholder="Search name"><div class="choices">${list.map((n,i)=>button('person'+i,normal(n),'list-button')).join('')||'No roster yet. Ask your admin to publish it.'}</div>${button('back','Change team','plain')}`);
  bind('back',profileView);
  byId('search').oninput=e=>list.forEach((n,i)=>byId('person'+i).hidden=!n.includes(keyName(e.target.value)));
@@ -161,20 +182,25 @@ function chooseName(team){
  }));
 }
 function teamSummary(date){
- let total=0, complete=true;
+ const seen=new Set(),duplicates=new Set();let complete=true;
  const lines=teams.map((team,index)=>{
-   const v=latest(monthKey(date),team);
-   const people=v?.rows.map(r=>status(r.days[Number(date.slice(-2))-1]));
-   const count=people?.filter(s=>s.label==='On Duty').length;
-   const ready=people?.length&&!people.some(s=>s.type==='unknown');
-   if(ready)total+=count;
-   else complete=false;
-   return `<button class="list-button" id="show${index}"><span>${team}</span><b>${ready?count:"No roster"} ›</b></button>`;
+ const roster=latest(monthKey(date),team);
+ let count=0,review=0;
+ if(!roster?.rows.length)complete=false;
+ for(const row of roster?.rows||[]){
+ const s=staffDay(row,team,date);
+ if(['review','unknown'].includes(s.type)){review++;complete=false}
+ if(s.label!=='On Duty'||s.transferred)continue;
+ count++;const id=keyName(row.name);
+ if(seen.has(id))duplicates.add(id);
+ seen.add(id);
+ }
+ return '<button class="list-button" id="show'+index+'"><span>'+team+'</span><b>'+(!roster?.rows.length?'No roster':count+(review?' + '+review+' to check':''))+' ›</b></button>';
  });
- return `<div class="card"><h2>On duty · ${fmt(date,{day:'numeric',month:'short'})}</h2>${lines.join('')}<div class="row">Total <strong>${complete?total:'Incomplete'}</strong></div></div>`;
+ return '<div class="card"><h2>On duty · '+fmt(date,{day:'numeric',month:'short'})+'</h2>'+lines.join('')+'<div class="row">Confirmed · unique names <strong>'+seen.size+'</strong></div>'+(!complete?'<small>Partial count · check missing rosters or codes.</small>':'')+(duplicates.size?'<p>Counted once · '+esc([...duplicates].map(normal).join(', '))+'</p>':'')+'</div>';
 }
 function originals(v){
- return v?.sources.filter(r=>r.original_path).map(r=>`<button class="list-button" data-original="${esc(r.id)}">View Original Roster ${v.sources.length>1?'· '+esc(r.team):''} ↗</button>`).join('')||'';
+ return v?.sources.filter(hasDoc).map(r=>`<button class="list-button" data-original="${esc(r.id)}">View Original Roster ${v.sources.length>1?'· '+esc(r.team):''}</button>`).join('')||'';
 }
 function home(){
  const today=malaysiaToday(), tomorrow=shiftDate(today,1);
@@ -186,7 +212,7 @@ function home(){
  for(let i=1;i<=62;i++){
    const day=shiftDate(today,i);
    const kind=duty(state.profile,day).type;
-   if(kind==='unknown')break;
+   if(['review','unknown'].includes(kind))break;
    if(kind==='off'){next=short(day);break}
  }
  return `<p class="muted">${fmt(today)}</p><h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
@@ -206,12 +232,12 @@ function monthGrid(){
 
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
- return monthGrid()+`<div class="legend"><span>Duty</span><span>Assignment</span><span>Off</span><span>Leave</span><span>No roster</span></div>`+originals(v);
+ const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+originals(v);
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
  const people=v?.rows.map(row=>{
-   const s=status(row.days[Number(state.date.slice(-2))-1]);
+   const raw=staffDay(row,state.team,state.date);const s=raw.transferred?{...raw,label:'Digital'}:raw;
    return `<div class="row" data-person="${esc(normal(row.name).toLowerCase())}" data-duty="${s.label==='On Duty'}"><div><strong>${esc(normal(row.name))}</strong><br><small>${esc(s.detail)}</small></div>${badge(s)}</div>`;
  }).join('');
  return `<h1>Who’s On Duty</h1>
@@ -222,15 +248,15 @@ function teamView(){
  <div class="card">${people||'No roster'}</div>${originals(v)}`;
 }
 function settings(){
- const archive=admin()?state.versions.map(v=>`<details><summary>${esc(v.team)} · ${esc(v.month.slice(0,7))} · ${esc(new Date(v.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))}</summary>
- <small>Publisher ID · ${esc(v.created_by)}</small>${originals({sources:[v]})}
- <div class="scroll">${v.rows.map(row=>`<p>${esc(normal(row.name))} · ${esc(row.days.map((code,i)=>(i+1)+' '+(code||'Regular')).join(' | '))}</p>`).join('')}</div></details>`).join(''):'';
+ const archive=[...state.versions].sort((a,b)=>b.month.localeCompare(a.month)||teams.indexOf(a.team)-teams.indexOf(b.team)).map(v=>`<details class="card" data-doc="${esc(v.id)}"><summary style="cursor:pointer;padding:10px 0">${esc(v.team)} · ${esc(new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}))}<br><small>Updated ${esc(new Date(v.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))}</small></summary>${hasDoc(v)?'<div class="preview"></div>'+originals({sources:[v]}):'<p>Original document unavailable.</p>'}</details>`).join('')||'<p>No rosters yet.</p>';
+
+
  return `<h1>Settings</h1><div class="card"><h2>Edit Profile</h2>
  ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">${button('saveName','Save','primary')}`:''}
  ${button('choose','Choose Your Team','list-button')}</div>
- ${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
- ${admin()?button('admin','Admin Access  ›','list-button')+'<h2>Roster Archive</h2>'+archive:''}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.0<br>Your shift, one tap away.<br>Developed by MZZAD</p>`;
+ ${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
+ ${admin()?button('admin','Admin Access  ›','list-button'):''}<h2>Roster Archive</h2>${archive}
+ ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.2.2<br>Your shift, one tap away.<br>Developed by MZZAD</p>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
@@ -240,6 +266,8 @@ function render(){
    if(state.tab==='Home')state.date=malaysiaToday();
    state.tab=b.dataset.tab;render();
  });
+ bind('installApp',async()=>{if(!installEvent){byId('installHelp').hidden=false;return}const ev=installEvent;installEvent=null;await ev.prompt()});
+ bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
  bind('choose',profileView);
  bind('saveName',()=>{
    state.profile.alias=byId('display').value.trim();
@@ -267,7 +295,18 @@ function render(){
  bind('appearance',()=>{document.body.classList.toggle('light');localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
  bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
  bind('admin',()=>{state.admin=true;render()});bind('signout',logout);
- document.querySelectorAll('[data-original]').forEach(b=>b.onclick=async()=>{try{const version=state.versions.find(v=>v.id===b.dataset.original);const result=await db.storage.from('shiftly-originals').createSignedUrl(version.original_path,120);if(result.error)throw result.error;location.assign(result.data.signedUrl)}catch(error){report(error)}});
+ document.querySelectorAll('[data-doc]').forEach(d=>d.ontoggle=async()=>{
+ const box=d.querySelector('.preview');
+ if(!box||!d.open||box.dataset.busy)return;
+ box.dataset.busy='1';box.textContent='Loading original…';
+ try{
+ const v=state.versions.find(r=>r.id===d.dataset.doc);
+ const {data,error}=await db.storage.from('shiftly-originals').download(v.original_path);
+ if(error)throw error;
+ await paintRoster(box,data,v.original_path);
+ }catch{box.textContent='Preview unavailable. Open the original below.';delete box.dataset.busy}
+ });
+ document.querySelectorAll("[data-original]").forEach(b=>b.onclick=()=>{const v=state.versions.find(r=>r.id===b.dataset.original);if(v)showRoster(v)});
 }
 function loadScript(url){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=url;script.onload=resolve;script.onerror=()=>reject(new Error('Could not load import engine. Check internet connection.'));document.head.append(script)})}
 function matrixRows(matrix,count){
@@ -286,7 +325,7 @@ function matrixRows(matrix,count){
    if(/PREPARED BY|APPROVED BY|^\s*[A-Z]{1,5}\s*:/i.test(name))break;
    if(!validName(name))continue;
    if(!name||/TOTAL ON DUTY|PREPARED BY|APPROVED BY|^NO$|^NAME$/i.test(name))continue;
-   if(/^(PUTRAJAYA|BUSINESS|DIDIK|TRAINEE|PAID)$/i.test(name))continue;
+   if(/^(PUTRAJAYA|DAY|DATE|TOTAL|BIZNES|TRAINEE|BUSINESS|DIDIK|TRAINEE|PAID)$/i.test(name))continue;
    rows.push({name,days:Array.from({length:count},(_,j)=>String(raw[best.pos+j]??'').trim())});
  }
  if(!rows.length)throw new Error('No staff rows detected. Add rows manually.');
@@ -320,7 +359,7 @@ function positionedRows(words,count){
    if(/PREPARED BY|APPROVED BY|^\s*[A-Z]{1,5}\s*:/i.test(name))break;
    if(!validName(name))continue;
    if(!name||/TOTAL ON DUTY|PREPARED BY|APPROVED BY|^NO$|^AC\s*:|^A\s*:|^DBU\s*:|^BUF\s*:|^R1\s*\/|^BD\s*:|^NL\s*:|^M\s*:|^PH\s*:/i.test(name))continue;
-   if(/^(PUTRAJAYA|BUSINESS|DIDIK|TRAINEE|PAID)$/i.test(name))continue;
+   if(/^(PUTRAJAYA|DAY|DATE|TOTAL|BIZNES|TRAINEE|BUSINESS|DIDIK|TRAINEE|PAID)$/i.test(name))continue;
    const cells=Array(count).fill('');
    for(const word of line.words){
      const x=word.x+word.w/2;
@@ -375,16 +414,17 @@ async function extract(file,month){
 function adminView(){
  const count=daysIn(state.importMonth+'-01');
  let grid='<div class="scroll"><table class="grid"><thead><tr><th>Name</th>'+Array.from({length:count},(_,i)=>'<th>'+ (i+1)+'</th>').join('')+'<th>Remove</th></tr></thead><tbody>'+state.importRows.map((r,i)=>'<tr><td><input data-row="'+i+'" data-field="name" value="'+esc(r.name)+'"></td>'+Array.from({length:count},(_,j)=>'<td><input data-row="'+i+'" data-field="'+j+'" value="'+esc(r.days[j]??'')+'"></td>').join('')+'<td><button data-remove="'+i+'">×</button></td></tr>').join('')+'</tbody></table></div>';
- app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label>Month</label><input id="month" type="month" value="'+state.importMonth+'"><label>Team</label><select id="importTeam">'+teams.map(t=>'<option '+(t===state.importTeam?'selected':'')+'>'+t+'</option>').join('')+'</select><label>Original file (PDF, Excel, JPEG, PNG)</label><input id="file" type="file" accept=".pdf,.xlsx,.xls,.csv,.jpeg,.jpg,.png"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. PDF import reads the first page.</p>'+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open source')+'</div><label><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have checked all names, dates, codes and merged assignments against the original.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
+ app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label>Month</label><input id="month" type="month" value="'+state.importMonth+'"><label>Team</label><select id="importTeam">'+teams.map(t=>'<option '+(t===state.importTeam?'selected':'')+'>'+t+'</option>').join('')+'</select><label>System data (Excel)</label><input id="file" type="file" accept=".xlsx,.xls"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><label>Original roster (PDF, JPEG, PNG)</label><input type="file" id="official" accept=".pdf,.jpg,.jpeg,.png"><p class="note">'+esc(state.official?.name||'Select the official document for everyone to view.')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. Only the original document appears in the archive.</p>'+checks()+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open original')+'</div><label><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have checked all names, dates, codes and merged assignments against the original.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
  installOwnerControls();
  bind('back',()=>{state.admin=false;render()});
- byId('month').onchange=e=>{if(e.target.value){if(state.importRows.length&&!confirm('Discard draft and switch month?')){adminView();return}state.importRows=[];state.importFile=null;state.importMonth=e.target.value;confirmDraft=false;adminView()}};
- byId('importTeam').onchange=e=>{if(state.importRows.length&&!confirm('Discard draft and switch team?')){adminView();return}state.importRows=[];state.importFile=null;state.importTeam=e.target.value;confirmDraft=false;adminView()};
+ byId('month').onchange=e=>{if(e.target.value){if(state.importRows.length&&!confirm('Discard draft and switch month?')){adminView();return}state.importRows=[];state.official=null;state.importFile=null;state.importMonth=e.target.value;confirmDraft=false;adminView()}};
+ byId('importTeam').onchange=e=>{if(state.importRows.length&&!confirm('Discard draft and switch team?')){adminView();return}state.importRows=[];state.official=null;state.importFile=null;state.importTeam=e.target.value;confirmDraft=false;adminView()};
+ byId('official').onchange=e=>{state.official=e.target.files[0]||null;confirmDraft=false;adminView();if(state.official&&!/\.(pdf|jpeg|jpg|png)$/i.test(state.official.name)){state.official=null;adminView();notify('Choose PDF, JPEG or PNG.')}};
  byId('file').onchange=e=>{
    const file=e.target.files[0];
    if(!file)return;
    if(state.importRows.length&&!confirm('Replace current draft?')){adminView();return}
-   state.importFile=file;
+   if(state.importFile||state.importRows.length)state.official=null;state.importFile=file;
    state.importRows=[];
    confirmDraft=false;
    adminView();
@@ -393,16 +433,16 @@ function adminView(){
  document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{state.importRows.splice(Number(b.dataset.remove),1);confirmDraft=false;adminView()});
  byId('verified').onchange=e=>{confirmDraft=e.target.checked};
  bind('add',()=>{state.importRows.push({name:'',days:Array(count).fill('')});confirmDraft=false;adminView()});
- bind('existing',()=>{const v=latest(state.importMonth+'-01',state.importTeam);if(!v)throw new Error('No current roster');if(v.sources.length>1)throw Error('Upload a combined original for this team first.');state.importRows=JSON.parse(JSON.stringify(v.rows));state.importFile=null;confirmDraft=false;adminView()});
- bind('previewSource',()=>{if(!state.importFile)throw new Error('Choose an original file first');const url=URL.createObjectURL(state.importFile);window.open(url,'_blank');setTimeout(()=>URL.revokeObjectURL(url),60000)});
- bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';app.querySelector('main').inert=true;try{state.importRows=await extract(state.importFile,state.importMonth);confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{app.querySelector('main').inert=false;b.disabled=false;b.textContent='Read file'}});
+ bind('existing',()=>{const v=latest(state.importMonth+'-01',state.importTeam);if(!v)throw new Error('No current roster');if(v.sources.length>1)throw Error('Upload a combined original for this team first.');state.importRows=JSON.parse(JSON.stringify(v.rows));state.official=null;state.importFile=null;confirmDraft=false;adminView()});
+ bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
+ bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';app.querySelector('main').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);state.importRows=await extract(state.importFile,state.importMonth);confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{app.querySelector('main').inert=false;b.disabled=false;b.textContent='Read file'}});
  bind('grant',async()=>{const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:byId('memberRole').value});if(error)throw error;notify('Access updated')});
- bind('publish',async()=>{if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.importFile&&!latest(state.importMonth+'-01',state.importTeam)?.original_path)throw Error('Attach the original roster first.');if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
-  if(state.importFile){const file=state.importFile;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}}
+ bind('publish',async()=>{if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
+  if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}}
   const previous=latest(state.importMonth+'-01',state.importTeam);
-  const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.importFile?.name||previous?.original_name||null});
+  const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
   if(result.error){if(path)await db.storage.from('shiftly-originals').remove([path]);throw result.error}
-  confirmDraft=false;state.importRows=[];state.importFile=null;await refresh();notify('Roster published');adminView();
+  confirmDraft=false;state.importRows=[];state.official=null;state.importFile=null;await refresh();notify('Roster published');adminView();
  }finally{app.querySelector('main').inert=false;b.disabled=false}});
 }
 
@@ -439,7 +479,7 @@ async function sync(){
 }
 function start(){
  if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');
- if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(report);
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(monitorUpdates).catch(report);
  document.addEventListener('visibilitychange',sync);
  setInterval(sync,120000);
  initialize().catch(error=>{
@@ -447,5 +487,130 @@ function start(){
    bind('retry',()=>location.reload());
  });
 }
+let installEvent=null;
+const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function installPanel(){
+ return '<div class="card"><h2>ShiftDez</h2>'+(standalone()?'<p>Running as an app</p>':button('installApp','Install ShiftDez','primary')+'<p id="installHelp" class="note" hidden>Android · Open in Chrome, tap ⋮, then Add to Home screen and Install or Create shortcut.<br><br>iPhone · Open in Safari, tap Share, then Add to Home Screen and Add.</p>')+'<p>'+button('checkUpdate','Check for updates','list-button')+'</p></div>';
+}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
+window.addEventListener('appinstalled',()=>{installEvent=null;notify('ShiftDez installed');if(byId('installApp'))byId('installApp').hidden=true});
+let pendingWorker;
+function offerUpdate(w){
+ if(!w||byId('updateNote'))return;
+ pendingWorker=w;
+ const bar=document.createElement('div');bar.id='updateNote';
+ bar.innerHTML='New version available. Save your work first. '+button('updateNow','Update')+button('later','Later');
+ document.body.append(bar);
+ bind('later',()=>bar.remove());
+ bind('updateNow',()=>{if(state.importRows.length&&!confirm('Discard the draft and update?'))return;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});
+ w.postMessage('activate')});
+}
+function monitorUpdates(reg){
+ if(reg.waiting)offerUpdate(reg.waiting);
+ const watch=w=>w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)offerUpdate(w)});
+ watch(reg.installing);reg.addEventListener('updatefound',()=>watch(reg.installing));
+}
+function validateFile(file,month,team){
+ const name=file.name.toLowerCase();
+ const m=name.match(/(jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[ _-]*((?:20)?\d\d)(?!\d)/);
+ const numeric=name.match(/(20\d\d)[-_](0[1-9]|1[012])(?:\D|$)/);
+ const ms='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+ const expected=m?(m[2].length===2?'20':'')+m[2]+'-'+String(ms.indexOf(({mei:'may',ogo:'aug',okt:'oct',dis:'dec'})[m[1]]||m[1])+1).padStart(2,'0'):numeric?numeric[1]+'-'+numeric[2]:null;
+ if(expected&&expected!==month)throw Error('File month '+expected+' does not match '+month);
+ const found=teams.find(t=>name.startsWith(t.toLowerCase().replaceAll(' ','_')));
+ if(found&&team!==found)throw Error('Select '+found+' for this file.');
+}
+function checks(){
+ const issues=[];
+ state.importRows.forEach(r=>r.days.forEach((v,i)=>{if(status(v,state.importTeam).type==='review')issues.push(r.name+' · '+(i+1)+' · '+v)}));
+ return issues.length?'<details class="card"><summary>Check original · '+issues.length+' cells</summary><p>Unverified codes are excluded from confirmed counts.</p>'+issues.map(x=>'<p>'+esc(x)+'</p>').join('')+'</details>':'';
+}
+
 start();
 
+
+function hasDoc(v){return !!v.original_path&&/\.(pdf|jpeg|jpg|png)$/i.test(v.original_path)}
+
+function setupDocZoom(box){
+ box.innerHTML='<div class="docTools"><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Fit original to width">100%</button><button type="button" aria-label="Zoom in">+</button></div><div class="docPane" tabindex="0" role="region" aria-label="Original roster"><div class="docSheet"></div></div>';
+ const pane=box.querySelector('.docPane'),sheet=pane.firstChild;
+ const [minus,reset,plus]=box.querySelectorAll('button');
+ let scale=1,pinch=null;
+ function zoom(next,x=pane.clientWidth/2,y=pane.clientHeight/2){
+  next=Math.max(1,Math.min(6,next));
+  const ratio=next/scale,left=(pane.scrollLeft+x)*ratio-x,top=(pane.scrollTop+y)*ratio-y;
+  sheet.style.width=next*100+'%';
+  pane.scrollLeft=next===1?0:left;pane.scrollTop=next===1?0:top;
+  scale=next;reset.textContent=Math.round(next*100)+'%';
+  minus.disabled=next===1;plus.disabled=next===6;
+ }
+ minus.onclick=()=>zoom(scale/1.5);plus.onclick=()=>zoom(scale*1.5);reset.onclick=()=>zoom(1);
+ zoom(1);
+ const span=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+ pane.addEventListener('touchstart',e=>{
+  if(e.touches.length===2){e.preventDefault();pinch={start:Math.max(1,span(...e.touches)),scale}}
+ },{passive:false});
+ pane.addEventListener('touchmove',e=>{
+  if(!pinch||e.touches.length!==2)return;
+  e.preventDefault();
+  const [a,b]=e.touches,r=pane.getBoundingClientRect();
+  zoom(pinch.scale*span(a,b)/pinch.start,(a.clientX+b.clientX)/2-r.left,(a.clientY+b.clientY)/2-r.top);
+ },{passive:false});
+ pane.ontouchend=pane.ontouchcancel=()=>{pinch=null};
+ pane.addEventListener('wheel',e=>{
+  if(!e.ctrlKey&&!e.metaKey)return;
+  e.preventDefault();const r=pane.getBoundingClientRect();
+  zoom(scale*Math.exp(-e.deltaY/300),e.clientX-r.left,e.clientY-r.top);
+ },{passive:false});
+ return sheet;
+}
+for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key))e.preventDefault()});
+
+async function showRoster(v,file){
+ if(document.querySelector('.photoView'))return;
+ const dialog=document.createElement('dialog');
+ dialog.className='photoView';
+ dialog.setAttribute('aria-label','Original roster');
+ dialog.innerHTML='<header><span></span><button type="button" autofocus>Close</button></header><div class="stage" aria-live="polite">Loading original…</div>';
+ const stage=dialog.querySelector('.stage');
+ dialog.querySelector('span').textContent=v.team+' · '+new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ const y=window.scrollY;
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.onclose=()=>{dialog.remove();window.scrollTo(0,y)};
+ document.body.append(dialog);
+ dialog.showModal();
+ try{
+ let blob=file;
+ if(!blob){
+ const {data,error}=await db.storage.from('shiftly-originals').download(v.original_path);
+ if(error)throw error;
+ blob=data;
+ }
+ if(dialog.open)await paintRoster(stage,blob,file?.name||v.original_path);
+ }catch{
+ stage.textContent='Unable to load the original roster. ';
+ const retry=document.createElement('button');retry.textContent='Try again';
+ retry.onclick=()=>{dialog.addEventListener('close',()=>showRoster(v,file),{once:true});dialog.close()};
+ stage.append(retry);
+ }
+}
+async function paintRoster(box,data,path){
+ const sheet=setupDocZoom(box);
+ if(/\.pdf$/i.test(path)){
+ const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+ lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+ const pdf=await lib.getDocument({data:await data.arrayBuffer()}).promise;
+ try{for(let i=1;i<=pdf.numPages&&box.isConnected;i++){
+ const page=await pdf.getPage(i),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(base.width,base.height)});
+ const c=document.createElement('canvas');c.width=viewport.width;c.height=viewport.height;c.style.width='100%';c.setAttribute('aria-label','Original page '+i);sheet.append(c);
+ await page.render({canvasContext:c.getContext('2d'),viewport}).promise;
+ }}finally{await pdf.destroy()}
+ }else{
+ const img=new Image();img.alt='Original roster';img.style.width='100%';sheet.append(img);
+ const url=URL.createObjectURL(data);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+ }
+}

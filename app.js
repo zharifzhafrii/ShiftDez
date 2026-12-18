@@ -3,7 +3,7 @@ const app = document.getElementById('app');
 const cfg = window.SHIFTDEZ_CONFIG;
 const db = window.supabase?.createClient(cfg.url,cfg.key);
 const teams = ['TV Editorial','Reporters','Digital Editorial'];
-const codes = {X:'Off Day',AL:'Annual Leave',MC:'Medical Leave',CL:'Compassionate Leave',PH:'Public Holiday',RPH:'Replacement Public Holiday',M:'Evening Shift · 3 PM–12 AM',AC:'TV3 · BP 0930, B130',A:'TV3 · BP 0930 (Friday)',DBU:'TV3 · RP 1730, BU8',BUF:'Buletin Utama · Foreign Segment',R1:'TV9 · 7 PM',R2:'TV9 · 7 PM',BD:'Buletin Didik · 7 PM',NL:'Nightline · 12 AM',P:'Parliament',TR:'Training',HRT:'HR Training',PRN:'Election Coverage',KJH:'Karnival Jom Heboh',MM:'Mentor Mentee',BOD:'Book of the Day',MR:'Mockrun',STB:'Standby Reader',JR:'Jom Ronda',K9:'Khas TV9'};
+const codes = {X:'Off Day',AL:'Annual Leave',MC:'Medical Leave',CL:'Compassionate Leave',PH:'Public Holiday',RPH:'Replacement Public Holiday',M:'Evening Shift · 3 PM–12 AM',AC:'TV3 · BP 0930, B130',A:'TV3 · BP 0930 (Friday)',DBU:'TV3 · RP 1730, BU8',BUF:'Buletin Utama · Foreign Segment',R1:'TV9 · 7 PM',R2:'TV9 · 7 PM',BD:'Buletin Didik · 7 PM',NL:'Nightline · 12 AM',P:'Parliament',TR:'Training',HRT:'HR Training',PRN:'Election Coverage',KJH:'Karnival Jom Heboh',MM:'Mentor Mentee',BOD:'Book of the day',MR:'Mockrun',STB:'Standby Reader',JR:'Jom Ronda',K9:'Khas TV9'};
 const esc = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey = date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 const parseDate = value=>new Date(value+'T12:00:00');
@@ -36,7 +36,7 @@ function status(code,team='Reporters'){
  if(!v)return {label:'On Duty',detail:'Regular Duty',type:'duty'};
  if(['X','RD'].includes(v))return {label:'Off Day',detail:v==='RD'?'Rest Day':'Off Day',type:'off'};
  if(['AL','MC','CL','PH','RPH'].includes(v))return {label:codes[v],detail:v,type:'leave'};
- if(v==='BOD')return {label:'Check roster',detail:'Book of the Day · verify duty',type:'review'};
+ if(v==='BOD')return {label:'Off Day',detail:codes.BOD,type:'off'};
  if(team==='Reporters'&&v==='DIGITAL')return {label:'Digital',detail:'Assigned to Digital Editorial',type:'transfer'};
  const dict={TR:'Training',PRN:'Election coverage',KJH:'Karnival Jom Heboh','PRN SW':'PRN SW','PRN SWAK':'PRN SWAK',...teamCodes[team]};
  const parts=Object.hasOwn(dict,v)?[v]:v.split('/').map(x=>x.trim());
@@ -217,7 +217,7 @@ function home(){
  }
  return `<p class="muted">${fmt(today)}</p><h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
  ${state.profile?`<section class="hero card"><small>Today</small><strong>${esc(s.label)}</strong>${esc(s.detail)}</section>
- <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc(t.label==='On Duty'?t.detail:t.label)}</strong></div>
+ <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc((t.label==='On Duty'||t.detail===codes.BOD)?t.detail:t.label)}</strong></div>
  <div class="card"><small>Next off day</small><strong>${next}</strong></div></div>`:button('choose','Choose your profile','primary')}
  <h2>Today’s Team</h2>${teamSummary(today)}`;
 }
@@ -256,7 +256,7 @@ function settings(){
  ${button('choose','Choose Your Team','list-button')}</div>
  ${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
  ${admin()?button('admin','Admin Access  ›','list-button'):''}<h2>Roster Archive</h2>${archive}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.2.2<br>Your shift, one tap away.<br>Developed by MZZAD</p>`;
+ ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.2.3<br>Your shift, one tap away.<br>Developed by MZZAD</p>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();

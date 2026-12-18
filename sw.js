@@ -1,4 +1,4 @@
-const CACHE = 'shiftdez-shell-2.2.3';
+const CACHE = 'shiftdez-shell-2.3';
 const SHELL = ['./','./index.html','./style.css','./app.js','./config.js','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path=>new Request(path,{cache:"reload"}))))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key=>key.startsWith("shiftdez-shell-") && key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

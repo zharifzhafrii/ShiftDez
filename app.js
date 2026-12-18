@@ -54,7 +54,7 @@ function staffDay(row,team,date){
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
 function shell(title,inner){return '<main><header class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small>'+esc(displayName()||'')+'</small></header>'+title+inner+'</main><nav class="nav">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button data-tab="'+n+'" class="'+(state.tab===n?'active':'')+'"><span>'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>'}
 function loginView(){
- app.innerHTML='<main class="login"><div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div><h1>Welcome</h1><p class="muted">Your shift, one tap away.</p><div class="card"><form id="login"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><br><br><button class="primary">Sign in</button></form><p class="note" style="margin-top:16px">Contact your ShiftDez administrator for access.</p></div><p class="footer">Developed by MZZAD</p></main>';
+ app.innerHTML='<main class="login"><div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div><h1>Welcome</h1><p class="muted">Know your shift. Own your day.</p><div class="card"><form id="login"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><br><br><button class="primary">Sign in</button></form><p class="note" style="margin-top:16px">Contact your ShiftDez administrator for access.</p></div><p class="footer">Developed by MZZAD</p></main>';
  byId('login').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value});if(error)throw error;await initialize()}catch(error){report(error)}finally{btn.disabled=false}};
 }
 
@@ -99,10 +99,10 @@ async function result(request){
  return data;
 }
 function welcome(content){
- app.innerHTML=`<main class="login">${brand}${content}<p class="footer">Developed by MZZAD</p></main>`;
+ app.innerHTML=`<main class="login ${content.includes('id="gate"')?'accessCenter':''}">${brand}${content}<p class="footer">Developed by MZZAD</p></main>`;
 }
 function access(){
- welcome(`<h1>Access code</h1><form id="gate"><input class="pin" aria-label="Six-digit code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••"><button class="primary">Verify code</button></form>${button('loginAdmin','Admin sign in','plain')}`);
+ welcome(`<h1>Access code</h1><form id="gate"><input class="pin" aria-label="Six-digit code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••"><button class="primary">Continue</button></form>${button('loginAdmin','Admin Login','plain')}`);
  bind('loginAdmin',()=>{
    loginView();
    byId('login').insertAdjacentHTML('afterend',button('backCode','Use access code','plain'));
@@ -197,7 +197,7 @@ function teamSummary(date){
  }
  return '<button class="list-button" id="show'+index+'"><span>'+team+'</span><b>'+(!roster?.rows.length?'No roster':count+(review?' + '+review+' to check':''))+' ›</b></button>';
  });
- return '<div class="card"><h2>On duty · '+fmt(date,{day:'numeric',month:'short'})+'</h2>'+lines.join('')+'<div class="row">Confirmed · unique names <strong>'+seen.size+'</strong></div>'+(!complete?'<small>Partial count · check missing rosters or codes.</small>':'')+(duplicates.size?'<p>Counted once · '+esc([...duplicates].map(normal).join(', '))+'</p>':'')+'</div>';
+ return '<div class="card"><h2>On duty · '+fmt(date,{day:'numeric',month:'short'})+'</h2>'+lines.join('')+'<div class="row">Total On Duty <strong>'+seen.size+'</strong></div>'+(!complete?'<small>Partial count · check missing rosters or codes.</small>':'')+(duplicates.size?'<p>Counted once · '+esc([...duplicates].map(normal).join(', '))+'</p>':'')+'</div>';
 }
 function originals(v){
  return v?.sources.filter(hasDoc).map(r=>`<button class="list-button" data-original="${esc(r.id)}">View Original Roster ${v.sources.length>1?'· '+esc(r.team):''}</button>`).join('')||'';
@@ -256,7 +256,7 @@ function settings(){
  ${button('choose','Choose Your Team','list-button')}</div>
  ${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
  ${admin()?button('admin','Admin Access  ›','list-button'):''}<h2>Roster Archive</h2>${archive}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.2.3<br>Your shift, one tap away.<br>Developed by MZZAD</p>`;
+ ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.3<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();

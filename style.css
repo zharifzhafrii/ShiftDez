@@ -57,3 +57,20 @@ html:has(.photoView[open]){overflow:hidden}
 .dot.review{background:#ff8585}
 .badge.review{background:#ff8585;color:#251210}
 .dot.inactive{background:transparent;border:1px solid var(--muted)}
+
+#splash{position:fixed;inset:0;z-index:10000;background:#10141c;color:#f4f6f9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;animation:splashOut .3s ease-in 2.7s forwards}
+#splash + #app{animation:showApp .001s step-end 2.7s both}@keyframes showApp{from{visibility:hidden}to{visibility:visible}}
+.splashBrand{display:flex;align-items:center;gap:clamp(10px,3vw,17px);animation:splashIn .5s ease-out both}
+.splashBrand img{width:clamp(56px,18vw,88px);height:auto;border-radius:24%}
+.splashBrand strong{font-size:clamp(38px,11vw,58px);line-height:1.1;letter-spacing:-.05em}
+#splash p{font-size:clamp(15px,4.3vw,20px);color:#d6dce6;margin:20px 12px 0;animation:splashIn .5s ease-out .5s both}
+@keyframes splashIn{from{opacity:0}to{opacity:1}}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.splashBrand,#splash p{animation:none}#splash{animation-duration:.001s;animation-delay:3s}}
+main.login.accessCenter{margin:0 auto;min-height:var(--accessHeight,100dvh);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(18px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom));max-width:410px}
+.accessCenter #gate{width:100%;display:grid;gap:14px}
+.accessCenter .brand{margin:0 0 24px}
+.accessCenter h1{font-size:28px;margin:0 0 20px}
+.accessCenter .footer{margin:14px 0 0}
+#app .accessCenter .pin{font-size:22px!important;letter-spacing:.42em;padding:16px 10px 16px calc(10px + .42em);margin:0}
+@media(max-height:520px){.accessCenter .brand img{width:40px;height:40px}.accessCenter .brand,.accessCenter h1{margin-bottom:10px}}

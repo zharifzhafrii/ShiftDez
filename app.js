@@ -19,7 +19,15 @@ function malaysiaToday(now = new Date()) {
 const state = {session:null,role:null,versions:[],profile:null,tab:'Home',date:malaysiaToday(),team:'Reporters',query:'',admin:false,importRows:[],importFile:null,importMonth:malaysiaToday().slice(0,7),importTeam:'Reporters'};
 let confirmDraft = false, notificationTimer;
 function notify(message){const t=document.getElementById('toast');t.textContent=message;t.style.display='block';clearTimeout(notificationTimer);notificationTimer=setTimeout(()=>t.style.display='none',4500)}
-function report(error){notify(error?.message||String(error))}
+function friendly(e){
+ const m=e?.message||String(e);
+ if(/admin session|authenticator code|owner verification/i.test(m))return 'Verify again with a new ShiftDez code.';
+ if(e?.status===429||/rate.limit|too many requests/i.test(m))return 'Too many sign-ins on this network. Keep the app installed and try again later.';
+ if(/network|fetch|load failed|timeout|connection/i.test(m))return 'Connection interrupted. Reconnect and try again.';
+ if(/policy|permission denied/i.test(m))return 'Access denied. Check your role with the Super Admin.';
+ return m;
+}
+function report(error){notify(friendly(error))}
 function byId(id){return document.getElementById(id)}
 function button(id,label,cls=''){return '<button id="'+id+'" class="'+cls+'">'+esc(label)+'</button>'}
 function bind(id,handler){const node=byId(id);if(node)node.addEventListener('click',async e=>{try{await handler(e)}catch(error){report(error)}})}
@@ -52,10 +60,40 @@ function staffDay(row,team,date){
  return {...actual,detail:'Digital Editorial · '+actual.detail,transferred:true};
 }
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
-function shell(title,inner){return '<main><header class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small>'+esc(displayName()||'')+'</small></header>'+title+inner+'</main><nav class="nav">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button data-tab="'+n+'" class="'+((state.tab===n||(state.tab==='Archive'&&n==='Settings'))?'active':'')+'"><span>'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>'}
+function renderTab(content){
+ let panel=byId('tabContent');
+ if(!panel){
+  app.innerHTML='<main><header class="brand"><img width="39" height="39" src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small id="profileLabel"></small></header><div id="tabContent"></div></main><nav class="nav" aria-label="Main">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button type="button" data-tab="'+n+'"><span aria-hidden="true">'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>';
+  panel=byId('tabContent');
+  for(const b of app.querySelectorAll('.nav [data-tab]')){
+   b.onclick=()=>{
+    const next=b.dataset.tab;
+    if(next===state.tab)return;
+    if(state.tab==='Home')state.date=malaysiaToday();
+    state.tab=next;render();
+    if(window.scrollY)window.scrollTo(0,0);
+   };
+  }
+ }
+ const label=byId('profileLabel'),name=displayName()||'';
+ if(label.textContent!==name)label.textContent=name;
+ const active=state.tab==='Archive'?'Settings':state.tab;
+ for(const b of app.querySelectorAll('.nav [data-tab]')){
+  const on=active===b.dataset.tab;
+  if(on===b.classList.contains('active'))continue;
+  b.classList.toggle('active',on);
+  if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
+ panel.innerHTML=content;
+}
 function loginView(){
  app.innerHTML='<main class="login"><div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div><h1>Welcome</h1><p class="muted">Know your shift. Own your day.</p><div class="card"><form id="login"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><br><br><button class="primary">Sign in</button></form><p class="note" style="margin-top:16px">Contact your ShiftDez administrator for access.</p></div><p class="footer">Developed by MZZAD</p></main>';
- byId('login').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value});if(error)throw error;await initialize()}catch(error){report(error)}finally{btn.disabled=false}};
+ byId('login').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');if(Number(localStorage.getItem('sd27login'))>Date.now())return notify('Wait a minute before trying again.');
+ btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value});if(error)throw error;localStorage.removeItem('sd27login');localStorage.removeItem('sd27fail');await initialize()}catch(error){
+ const count=Number(localStorage.getItem('sd27fail')||0)+1;localStorage.setItem('sd27fail',count);
+ if(error.status===429||count>=5){localStorage.setItem('sd27login',Date.now()+60000);localStorage.removeItem('sd27fail');notify('Too many attempts. Try again later.')}
+ else notify('Sign-in failed. Check credentials or your connection.');
+ }finally{btn.disabled=false}};
 }
 
 const brand='<div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div>';
@@ -94,10 +132,12 @@ function duty(profile,date){
  return row?staffDay(row,profile.team,date):status(null);
 }
 async function result(request){
- const {data,error}=await request;
+ let timer;
+ const {data,error}=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Network timeout')),30000)})]).finally(()=>clearTimeout(timer));
  if(error)throw error;
  return data;
 }
+function readProfile(){try{return JSON.parse(localStorage.getItem(profileKey())||'null')}catch{return null}}
 function welcome(content){
  app.innerHTML=`<main class="login ${content.includes('id="gate"')?'accessCenter':''}">${brand}${content}<p class="footer">Developed by MZZAD</p></main>`;
 }
@@ -114,8 +154,12 @@ function access(){
    const form=event.target;
    form.querySelector('button').disabled=true;
    try{
-     if(!state.session?.user.is_anonymous){
-       state.session=(await result(db.auth.signInAnonymously())).session;
+     if(!db)throw Error("Network unavailable");if(!state.session?.user.is_anonymous){
+       if(Number(localStorage.getItem('sd.cooldown'))>Date.now())throw Object.assign(Error('rate limit'),{status:429});
+       const prior=(await result(db.auth.getSession())).session;
+       if(prior?.user?.is_anonymous)state.session=prior;
+       else try{
+       state.session=(await result(db.auth.signInAnonymously())).session;}catch(e){if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
      }
      const response=await result(db.rpc('shiftdez_code',{pin:form.querySelector('input').value,rotate:false}));
      if(response!=='ok')throw Error(response);
@@ -124,38 +168,74 @@ function access(){
    finally{form.reset();form.querySelector('button').disabled=false}
  };
 }
-async function refresh(){
- state.role=await result(db.rpc('shiftly_role'));
+let refreshing;
+function refresh(){
+ if(!refreshing)refreshing=loadVersions().finally(()=>refreshing=null);
+ return refreshing;
+}
+async function loadVersions(){
+ const uid=state.session?.user?.id;
+ if(!uid||closing||offline)return false;
+ const actual=await result(db.rpc('shiftly_role'));
+ state.role=actual;
+ if(actual==='user'&&!state.session?.user.is_anonymous&&(state.session?.user.email||state.session?.user.is_anonymous===false)){
+  const member=await result(db.from('members').select('role').eq('user_id',uid).maybeSingle());
+  if(['admin','super_admin'].includes(member?.role))state.role=member.role;
+ }
+ if(state.admin&&!['admin','super_admin'].includes(actual))lockAdmin(false);
  if(!state.role){
- clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
+ resetAdmin();clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
  document.querySelector(".photoView")?.close();
  state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   state.versions=[]; state.profile=null; state.admin=false;
    access();
    return false;
  }
- const data=[];
- for(let start=0;;start+=100){
-   const page=await result(db.from('rosters').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+99));
-   data.push(...page);
-   if(page.length<100)break;
+ const snap=await shelf.get('roster').catch(()=>null);
+ const known=new Map((shelf.valid(snap,uid)?snap.versions:[]).map(v=>[v.id,v]));
+ const meta=[];
+ for(let start=0;;start+=500){
+   const page=await result(db.from('rosters').select('id,month,team,full_team,created_at,original_path').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+499));
+   meta.push(...page);if(page.length<500)break;
  }
- if(closing||offline)return false;if(!navigator.onLine){await openOffline();return false}
+ const seen=new Set(),current=meta.filter(v=>{
+  const key=v.month+'|'+(v.team==='Editors'?'TV Editorial':v.team);
+  if(seen.has(key))return false;seen.add(key);return true;
+ }).filter(v=>!['Business','Putrajaya','Didik','Trainees','Other'].includes(v.team)||!meta.find(r=>r.month===v.month&&r.team==='Reporters')?.full_team);
+ const missing=current.filter(v=>!known.has(v.id)||known.get(v.id).original_path!==v.original_path);
+ for(let i=0;i<missing.length;i+=30){
+  const rows=await result(db.from('rosters').select('id,rows').in('id',missing.slice(i,i+30).map(v=>v.id)));
+  for(const row of rows)known.set(row.id,row);
+ }
+ if(closing||offline||deviceUser()!==uid)return false;
+ if(!navigator.onLine){await openOffline();return false}
+ const data=current.map(v=>({...v,rows:known.get(v.id)?.rows}));
+ if(data.some(v=>!Array.isArray(v.rows)))throw Error('Roster changed during sync. Please refresh.');
+ if(state.versions.some(v=>!data.some(d=>d.id===v.id)))document.querySelector('.photoView')?.close();
  state.versions=data;
- await cacheLatest();
+ await cacheLatest();queuePreviews();
  return true;
 }
 async function initialize(){
  if(!navigator.onLine)return openOffline();
- if(!db)throw Error('Check your connection and reload.');
+ if(!db)throw Error('Network connection unavailable. Reload to retry.');
  state.session=(await result(db.auth.getSession())).session;
  if(!state.session){await shelf.clear().catch(()=>{});return access()}
+ if(!state.session.user.is_anonymous&&(state.session.user.email||state.session.user.is_anonymous===false)){
+  const member=await result(db.from('members').select('role').eq('user_id',state.session.user.id).maybeSingle());
+  if(['admin','super_admin'].includes(member?.role)){
+   loginAgain27();
+   try{await enterAdmin()}catch(e){report(e)}
+   return;
+  }
+ }
  if(!await refresh())return;
- state.profile=JSON.parse(localStorage.getItem(profileKey())||'null');
+ state.profile=readProfile();
  if(state.profile&&!teams.includes(state.profile.team))state.profile.team=state.profile.team==='Editors'?'TV Editorial':'Reporters';
  if(!state.profile&&!admin())return profileView();
  render();
 }
 async function logout(){
+ resetAdmin();
  closing=true;clearTimeout(expiryTimer);
  const id=state.session?.user?.id||deviceUser();
  if(id)localStorage.removeItem('shiftly.profile.'+id);
@@ -257,55 +337,58 @@ function teamView(){
  <div class="controls">${button('prevDay','‹')}<input id="teamDate" type="date" value="${state.date}">${button('nextDay','›')}</div>
  ${teamSummary(state.date)}
  <h2>${state.team}</h2><input type="search" id="teamSearch" placeholder="Search name">
- <label><input type="checkbox" id="only"> On duty only</label>
+ <label class="tick27"><input type="checkbox" id="only"> On duty only</label>
  <div class="card">${people||'No roster'}</div>${originals(v)}`;
 }
-const noticeRevision='2026-12-20.1';
+const noticeRevision='2026-12-20.3';
 const noticeCopy={
  en:['Privacy & Usage Notice','About ShiftDez',
- 'ShiftDez is an independent monthly roster viewer created, designed and developed by Mas Zharif Zhafri Aziz Desa (MZZAD). It is not an official organisation app.',
- 'Artificial intelligence (AI) was used to assist in the development of ShiftDez. It is not used to monitor users or their devices.',
+ "ShiftDez helps you check monthly rosters. It is independent of your organisation.",
+ "AI assisted development. It does not monitor you or your device.",
  'Your privacy','ShiftDez does not',
  ['Access your camera or microphone.','Track your GPS location.','Access your contacts or private messages.','Automatically access your photo gallery or personal files.','Remotely control your device.','Display advertisements or use analytics trackers.','Collect personal information for commercial purposes.'],
  'Installing ShiftDez does not grant the developer or administrators remote control of your device.',
  'Data & confidentiality',
- 'Regular users are not required to register or provide an email address. Your selected profile and preferences are stored locally on your device.',
- 'We process access details, rosters and original files. Service providers may retain technical logs. Schedules and opened previews are available offline for up to seven days after sync. Access changes apply on reconnection. Sign out to clear local copies.',
- 'ShiftDez is intended for authorised users only. Users must keep their access codes confidential and must not share roster information with unauthorised individuals.',
+ "No email or registration is needed for team access. This device saves your profile and preferences.",
+ "We process access details, rosters and original files. Providers may keep technical logs. We record admin actions and session details for security. This device automatically saves current previews and schedules for up to seven days after sync. Access changes apply on reconnection. Sign out to clear local copies.",
+ "Keep the code and rosters confidential. Share only with authorised colleagues.",
  'Security & responsibility',
- 'The service provider is committed to responsible development, compliance with applicable laws and the use of legitimate software components. ShiftDez does not knowingly incorporate malicious or unauthorised software.',
- 'While reasonable security measures are taken, absolute security cannot be guaranteed. To the extent permitted by law, the service provider shall not be liable for losses, data breaches or service disruptions resulting from cyberattacks or circumstances beyond its reasonable control.',
+ "The provider takes reasonable precautions, uses legitimate software and is committed to complying with applicable laws.",
+ "To the extent permitted by law, the provider accepts no liability for losses, data breaches or interruptions due to cyberattacks or events beyond its reasonable control.",
  'Roster accuracy & updates',
- 'Rosters are uploaded monthly and updated when significant changes are made to the official schedule.',
- 'ShiftDez does not provide real-time updates. Medical leave (MC), emergency leave (EL), shift swaps or other changes not reflected in the official roster will not appear in the application.',
- 'In the event of any discrepancy, the latest official roster issued by management shall take precedence. Any errors or application-related issues may be reported to the Super Admin.',
+ "Rosters are published monthly and revised for significant changes.",
+ "MC, emergency leave (EL), shift swaps and other changes appear only when included in the official roster.",
+ "Follow the latest official roster if details differ. Report errors to the Super Admin.",
  'Acknowledgement','I have read, understood and agree to the Privacy & Usage Notice.','Agree & Continue','Back'],
  ms:['Notis Privasi & Penggunaan','Mengenai ShiftDez',
- 'ShiftDez merupakan hasil cetusan idea, reka bentuk dan pembangunan secara bebas oleh Mas Zharif Zhafri Aziz Desa (MZZAD). Aplikasi semakan jadual bulanan ini bukan aplikasi rasmi organisasi.',
- 'Teknologi kecerdasan buatan (AI) digunakan bagi membantu pembangunan ShiftDez dan tidak digunakan untuk memantau pengguna atau peranti mereka.',
+ "ShiftDez ialah aplikasi bebas untuk menyemak jadual bulanan. Aplikasi ini bukan aplikasi rasmi organisasi.",
+ "Kecerdasan buatan (AI) membantu pembangunan aplikasi tanpa memantau pengguna atau peranti.",
  'Privasi anda','ShiftDez tidak',
  ['Mengakses kamera atau mikrofon.','Menjejaki lokasi GPS.','Mengakses senarai kenalan atau mesej peribadi.','Mengakses galeri gambar atau fail peribadi secara automatik.','Mengawal peranti dari jarak jauh.','Memaparkan iklan atau menggunakan penjejak analitik.','Mengumpul maklumat peribadi bagi tujuan komersial.'],
  'Pemasangan ShiftDez tidak memberikan pembangun atau pentadbir aplikasi kuasa untuk mengawal peranti anda dari jarak jauh.',
  'Data & kerahsiaan',
- 'Pengguna biasa tidak perlu mendaftar atau memberikan alamat e-mel. Profil pilihan dan tetapan pengguna disimpan secara tempatan pada peranti masing-masing.',
- 'Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Jadual dan pratonton yang dibuka boleh dilihat di luar talian sehingga tujuh hari selepas penyelarasan. Perubahan akses berkuat kuasa apabila kembali dalam talian. Log keluar untuk memadam salinan setempat.',
- 'ShiftDez dikhususkan untuk pengguna yang dibenarkan sahaja. Pengguna bertanggungjawab menjaga kerahsiaan kod akses dan tidak berkongsi maklumat jadual dengan pihak yang tidak dibenarkan.',
+ "Akses pasukan tidak memerlukan pendaftaran atau e-mel. Profil dan tetapan disimpan pada peranti anda.",
+ "Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Tindakan dan sesi pentadbir direkodkan untuk keselamatan. Peranti menyimpan jadual dan pratonton semasa secara automatik sehingga tujuh hari selepas penyelarasan. Perubahan akses berkuat kuasa apabila kembali dalam talian. Log keluar untuk memadam salinan setempat.",
+ "Rahsiakan kod akses dan jadual. Kongsi hanya dengan rakan yang dibenarkan.",
  'Keselamatan & tanggungjawab',
- 'Penyedia perkhidmatan komited terhadap pembangunan aplikasi secara bertanggungjawab, pematuhan undang-undang yang berkuat kuasa serta penggunaan komponen perisian daripada sumber yang sah. ShiftDez tidak menggunakan perisian berniat jahat atau tidak dibenarkan secara sengaja.',
- 'Walaupun langkah keselamatan sewajarnya diambil, keselamatan mutlak tidak dapat dijamin. Setakat yang dibenarkan undang-undang, penyedia perkhidmatan tidak bertanggungjawab terhadap kerugian, kebocoran data atau gangguan perkhidmatan akibat serangan siber atau keadaan di luar kawalan munasabahnya.',
+ "Penyedia perkhidmatan mengambil langkah keselamatan yang munasabah, menggunakan perisian yang sah dan komited untuk mematuhi undang-undang.",
+ "Setakat yang dibenarkan undang-undang, penyedia perkhidmatan tidak bertanggungjawab atas kerugian, kebocoran data atau gangguan akibat serangan siber atau kejadian di luar kawalan munasabahnya.",
  'Ketepatan & kemas kini jadual',
- 'Jadual dimuat naik secara bulanan dan dikemas kini sekiranya terdapat perubahan besar pada jadual rasmi.',
- 'ShiftDez tidak menyediakan kemas kini secara masa nyata. Cuti sakit (MC), cuti kecemasan (EL), pertukaran syif atau perubahan lain yang tidak dinyatakan dalam jadual rasmi tidak akan dipaparkan dalam aplikasi.',
- 'Sekiranya terdapat percanggahan, jadual rasmi terkini yang dikeluarkan oleh pihak pengurusan hendaklah dijadikan rujukan utama. Sebarang kesilapan atau masalah berkaitan aplikasi boleh dimaklumkan kepada Super Admin.',
+ "Jadual dimuat naik setiap bulan dan dikemas kini jika ada perubahan besar.",
+ "Cuti sakit (MC), cuti kecemasan (EL), pertukaran syif dan perubahan lain hanya dipaparkan jika tercatat dalam jadual rasmi.",
+ "Jika ada percanggahan, rujuk jadual rasmi terkini. Laporkan kesilapan kepada Super Admin.",
  'Pengakuan pengguna','Saya telah membaca, memahami dan bersetuju dengan Notis Privasi & Penggunaan ini.','Setuju & Teruskan','Kembali']
 };
+const rights={
+ ms:['Hak Harta Intelek','ShiftDez merupakan hasil cetusan idea, reka bentuk dan pembangunan secara bebas oleh Mas Zharif Zhafri Aziz Desa (MZZAD).','Hak cipta terpelihara bagi karya asal yang layak dilindungi, termasuk reka bentuk visual, identiti aplikasi dan kod sumber. Penggunaan, penyalinan, pengubahsuaian atau pengedaran tanpa kebenaran dilarang kecuali sebagaimana yang dibenarkan undang-undang.','Hak terhadap jadual dan dokumen asal kekal milik pemilik masing-masing.'],
+ en:['Intellectual Property','ShiftDez was independently conceptualised, designed and developed by Mas Zharif Zhafri Aziz Desa (MZZAD).','Copyright is reserved in eligible original works, including visual design, app identity and source code. Unauthorised use, copying, modification or distribution is prohibited except as permitted by law.','Rights to original rosters and documents remain with their respective owners.']};
 function privacyPanel(){return button('readNotice','Privacy & Usage Notice  ›','list-button')}
 function showNotice(done,review=false,lang=localStorage.getItem('sd.lang')==='ms'?'ms':'en'){
  const t=noticeCopy[lang];
  let number=0;
- const body=t.slice(1,20).map((line,i)=>[1,4,8,12,15,19].includes(i+1)?'<h2>'+(++number)+'. '+esc(line)+'</h2>':Array.isArray(line)?'<ul>'+line.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(line)+'</p>').join('');
+ const body=[...t.slice(1,19),...rights[lang],t[19]].map((line,i)=>[1,4,8,12,15,19,23].includes(i+1)?'<h2>'+(++number)+'. '+esc(line)+'</h2>':Array.isArray(line)?'<ul>'+line.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(line)+'</p>').join('');
  const back=button('noticeBack',t[22],'plain');
- app.innerHTML='<main class="notice" lang="'+lang+'"><div class="languages">'+(review?back:'')+['en','ms'].map(l=>'<button aria-pressed="'+(lang===l)+'" id="lang'+l+'">'+(l==='en'?'ENG':'BM')+'</button>').join('')+'</div>'+brand+'<p class="tag">Know your shift. Own your day.</p><h1>'+esc(t[0])+'</h1>'+body+(review?'<p>'+esc(t[20])+'</p>'+button('returnNotice',t[22],'primary'):'<label><input type="checkbox" id="ack">'+esc(t[20])+'</label><button disabled class="primary" id="agree">'+esc(t[21])+'</button>')+'<p class="footer">Developed by MZZAD</p></main>';
+ app.innerHTML='<main class="notice" lang="'+lang+'"><div class="languages">'+(review?back:'')+['en','ms'].map(l=>'<button aria-pressed="'+(lang===l)+'" id="lang'+l+'">'+(l==='en'?'ENG':'BM')+'</button>').join('')+'</div>'+brand+'<p class="tag">Know your shift. Own your day.</p><h1>'+esc(t[0])+'</h1>'+body+(review?'<p>'+esc(t[20])+'</p>'+button('returnNotice',t[22],'primary'):'<label class="tick27"><input type="checkbox" id="ack">'+esc(t[20])+'</label><button disabled class="primary" id="agree">'+esc(t[21])+'</button>')+'<p class="footer">Developed by MZZAD</p></main>';
  window.scrollTo(0,0);
  for(const l of ['en','ms'])bind('lang'+l,()=>{if(lang!==l){localStorage.setItem('sd.lang',l);showNotice(done,review,l)}});
  const finish=()=>{window.scrollTo(0,0);done()};
@@ -338,30 +421,35 @@ function archiveMarkup(){
  }).join('');
  return button('archiveBack','‹ Settings','archiveBack')+'<h1>Roster Archive</h1>'+(cards||'<p>No rosters yet.</p>');
 }
+const symbols={
+ profile:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
+ appearance:'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z',
+ openArchive:'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+ refresh:'M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5',
+ checkUpdate:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+ share:'M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3',
+ readNotice:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8 12l3 3 5-6',
+ admin:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2'};
 function settings(){
- const row=(id,label)=>button(id,label,'list-button');
- return `<h1>Settings</h1>
- <details class="edit26"><summary>Edit Profile</summary>
+ const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+symbols[id]+'"/></svg>';
+ const row=(id,text,more=false)=>'<button class="srow" id="'+id+'">'+icon(id)+esc(text)+(more?'<span aria-hidden="true">›</span>':'')+'</button>';
+ return `<div class="prefs"><h1>Settings</h1><section>
+ <details><summary class="srow">${icon('profile')}Edit Profile<span aria-hidden="true">›</span></summary><div class="fields">
  ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">`:''}
- ${row('choose','Choose Your Team')}
- ${state.profile?button('saveName','Save','primary'):''}</details>
- ${row('appearance','Switch Appearance')}
- ${row('checkUpdate','Check for updates')}
- ${privacyPanel()}${row('share','Share App')}${row('refresh','Refresh Roster')}
- <p class="note" id="offlineReady" role="status"></p>
- ${row('openArchive','Roster Archive  ›')}
- ${admin()?row('admin','Admin Access  ›'):''}${installPanel()}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez v2.6<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
+ ${button('choose','Choose Your Team','list-button')}
+ ${state.profile?button('saveName','Save','primary'):''}</div></details>
+ ${row('appearance','Switch Appearance')}</section><section>
+ ${row('openArchive','Roster Archive',true)}${row('refresh','Refresh Roster')}
+ <p id="offlineReady" role="status"></p></section><section>
+ ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
+ ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.7<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
  const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
- app.innerHTML=shell('',offlineNote()+views[state.tab]());
+ renderTab(offlineNote()+views[state.tab]());
  offlineReadiness();
- document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
-   if(state.tab==='Home')state.date=malaysiaToday();
-   state.tab=b.dataset.tab;render();
- });
  bind('installApp',async()=>{if(!installEvent){byId('installHelp').hidden=false;return}const ev=installEvent;installEvent=null;await ev.prompt()});
  bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
  bind('readNotice',()=>showNotice(render,true));
@@ -391,7 +479,7 @@ function render(){
  if(byId('teamDate'))byId('teamDate').onchange=e=>{if(e.target.value){state.date=e.target.value;render()}};
  bind('appearance',()=>{document.body.classList.toggle('light');localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
  bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
- bind('admin',()=>{state.admin=true;render()});bind('signout',logout);
+ bind('admin',enterAdmin);bind('signout',logout);
  bind('openArchive',()=>{state.tab='Archive';render();window.scrollTo(0,0)});
  bind('archiveBack',()=>{state.tab='Settings';render();window.scrollTo(0,0)});
  document.querySelectorAll("[data-original]").forEach(b=>b.onclick=()=>{const v=state.versions.find(r=>r.id===b.dataset.original);if(v)showRoster(v)});
@@ -492,13 +580,214 @@ async function extract(file,month){
  }
  throw Error('Use an Excel workbook.');
 }
+// The dashboard account and the ShiftDez app have separate MFA registrations.
+const security={page:'menu',until:0,lastTouch:0,generation:0,locked:true};
+const adminOnline=()=>!!db&&!closing&&!offline&&navigator.onLine;
+async function control(op,target=null){
+ if(!adminOnline())throw Error('Reconnect for admin access.');
+ return result(db.rpc('sd27',{op,target}));
+}
+async function adminStatus(){
+ try{return await control('status')}
+ catch(e){
+  if(e.code==='PGRST202'||e.code==='42883'){
+   const role=await result(db.rpc('shiftly_role'));
+   if(['admin','super_admin'].includes(role))return {role,setup:true};
+  }
+  throw e;
+ }
+}
+function wipeDraft(){
+ state.official=state.importFile=null;state.importRows=[];confirmDraft=false;
+}
+function resetAdmin(){
+ security.generation++;security.page='menu';security.locked=true;security.until=0;
+ document.querySelector('.mfa27')?.close();
+ document.querySelector('.photoView')?.close();
+ state.admin=false;wipeDraft();
+}
+function lockAdmin(remote=true,show=true){
+ resetAdmin();
+ if(remote&&adminOnline())control('lock').catch(()=>notify('Locked locally. Server access expires after inactivity.'));
+ if(show&&admin()){
+  welcome('<h1>Admin Access Locked</h1><p>Verify your identity to continue.</p>'+button('reopen','Verify Identity','primary')+button('reader','Return to roster','plain')+button('endAdmin','Sign Out','plain'));
+  bind('reopen',enterAdmin);bind('reader',()=>{state.tab='Home';render()});bind('endAdmin',logout);
+ }
+}
+function watchAdmin(){
+ let touching=false;
+ const check=async()=>{
+  if(security.locked||closing)return;
+  if(!adminOnline()||Date.now()>=security.until){lockAdmin(true);return}
+  if(touching||document.hidden||!state.admin)return;
+  touching=true;
+  const gen=security.generation;
+  try{const x=await control('status');if(gen===security.generation&&(!x.open||x.role!==state.role))lockAdmin(false)}
+  catch{if(gen===security.generation)lockAdmin(false)}
+  finally{touching=false}
+ };
+ const activity=e=>{
+  if(!e.isTrusted||!state.admin||security.locked)return;
+  const now=Date.now();
+  if(now>=security.until){lockAdmin();return}
+  if(now-security.lastTouch<20000)return;
+  const gen=security.generation;
+  security.lastTouch=now;
+  control('touch').then(x=>{
+   if(gen!==security.generation)return;
+   if(!x.open||x.role!==state.role)return lockAdmin(false);
+   security.until=now+600000;
+  }).catch(()=>{if(gen===security.generation)lockAdmin(false)});
+ };
+ for(const event of ['pointerdown','keydown','wheel','input','touchstart'])document.addEventListener(event,activity,{capture:true,passive:true});
+ setInterval(check,30000);
+ setInterval(()=>{if(!security.locked&&Date.now()>=security.until)lockAdmin()},1000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+ window.addEventListener('offline',()=>{if(state.admin||!security.locked||document.querySelector('.mfa27'))resetAdmin()});
+}
+async function authenticate27(title,mode='verify'){
+ if(!adminOnline()||document.querySelector('.mfa27'))return false;
+ const gen=security.generation;
+ const list=await result(db.auth.mfa.listFactors());
+ const factors=list.totp.filter(f=>f.status==='verified');
+ const enroll=mode==='backup'||!factors.length;
+ if(!factors.length&&mode==='sensitive')throw Error('Verify an authenticator first.');
+ if(mode==='backup'&&factors.length>=2)throw Error('Two authenticators already set up.');
+ if(gen!==security.generation||!adminOnline()||document.querySelector('.mfa27'))return false;
+ const dlg=document.createElement('dialog');dlg.className='mfa27';
+ dlg.innerHTML='<form><h2 id="verifyTitle"></h2><div class="setup27"></div><label for="otp27">Authenticator code</label><input id="otp27" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"><p class="note" role="alert"></p><button type="submit" class="primary" disabled>Verify</button><button type="button" class="plain">Cancel</button></form>';
+ dlg.setAttribute('aria-labelledby','verifyTitle');
+ dlg.querySelector('h2').textContent=enroll?(mode==='backup'?'Add backup authenticator':'Set up ShiftDez MFA'):title;
+ document.body.append(dlg);dlg.showModal();
+ const form=dlg.querySelector('form'),area=form.querySelector('.setup27'),input=form.querySelector('input'),submit=form.querySelector('button'),err=form.querySelector('[role=alert]');
+ let factor,passed=false,busy=false;
+ const wait=new Promise(resolve=>{dlg.onclose=()=>{dlg.remove();resolve(passed&&gen===security.generation)}});
+ dlg.oncancel=e=>{if(busy)e.preventDefault()};
+ form.lastElementChild.onclick=()=>{if(!busy)dlg.close()};
+ form.onsubmit=e=>e.preventDefault();
+ try{
+  if(enroll){
+   area.textContent='Preparing secure setup…';
+   factor=await result(db.auth.mfa.enroll({factorType:'totp',issuer:'ShiftDez',friendlyName:'ShiftDez '+Date.now()}));
+   if(!dlg.open||gen!==security.generation)return false;
+   area.innerHTML='<p class="note">Scan in your authenticator app or enter the setup key on this phone. Never share this screen.</p><img alt="Authenticator QR"><details><summary>Show setup key</summary><code></code></details>';
+   const qr=factor.totp.qr_code;
+   area.querySelector('img').src=qr.startsWith('data:image/')?qr:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(qr);
+   area.querySelector('code').textContent=factor.totp.secret;
+  }else{
+   area.innerHTML='<p class="note">Use a new six-digit code from your ShiftDez authenticator. If you just verified, wait for the next code.</p>';
+   if(factors.length>1){
+    const pick=document.createElement('select');pick.setAttribute('aria-label','Authenticator');
+    factors.forEach((f,i)=>pick.add(new Option(f.friendly_name||'Authenticator '+(i+1),f.id)));
+    area.append(pick);
+   }
+  }
+  submit.disabled=false;
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   if(busy||!adminOnline()||gen!==security.generation||!/^\d{6}$/.test(input.value))return;
+   const code=input.value;input.value='';busy=submit.disabled=true;err.textContent='';
+   try{
+    const factorId=factor?.id||area.querySelector('select')?.value||factors[0].id;
+    await result(db.auth.mfa.challengeAndVerify({factorId,code}));
+    passed=true;dlg.close();
+   }catch(e){
+    err.textContent=e.status===429?'Too many attempts. Try again later.':'Verification failed. Check your connection and use a new code.';
+    setTimeout(()=>{busy=submit.disabled=false},e.status===429?60000:2500);
+   }
+  };
+  return await wait;
+ }finally{
+  if(dlg.open)dlg.close();
+  if(!passed&&factor?.id)db.auth.mfa.unenroll({factorId:factor.id}).catch(()=>{});
+ }
+}
+async function enterAdmin(){
+ if(!adminOnline())return notify('Go online to open Admin Access.');
+ const info=await adminStatus();
+ if(!info||!['admin','super_admin'].includes(info.role))throw Error('Admin access unavailable.');
+ if(!await authenticate27('Verify Admin Access')){
+  if(!document.querySelector('nav'))loginAgain27();
+  return;
+ }
+ if(info.setup){
+  welcome('<h1>Authenticator verified</h1><p>Step 1 complete. Install the v2.7 SQL in the project, then reopen ShiftDez. Admin tools stay locked until setup is complete.</p>'+button('prepBackup','Add Backup Authenticator','list-button')+button('restart27','Check setup','primary')+button('leave27','Sign Out','plain'));
+  bind('prepBackup',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});bind('restart27',()=>location.reload());bind('leave27',logout);return;
+ }
+ const x=await control('unlock');
+ if(!x.open)throw Error('Admin verification required.');
+ state.role=x.role;security.generation++;security.locked=false;security.until=Date.now()+600000;security.lastTouch=Date.now();security.page='menu';
+ if(!await refresh()||security.locked)return;
+ state.profile=readProfile();state.admin=true;adminView();
+}
+function loginAgain27(){
+ welcome('<h1>Admin Access</h1>'+button('again27','Verify Identity','primary')+button('leave27','Sign Out','plain'));
+ bind('again27',enterAdmin);bind('leave27',logout);
+}
+async function fresh27(title){
+ if(!state.admin||security.locked||!adminOnline()||state.role!=='super_admin')return false;
+ if(!await authenticate27(title,'sensitive'))return false;
+ return state.admin&&!security.locked&&adminOnline()&&Date.now()<security.until;
+}
 function adminView(){
+ if(!admin()||!state.admin||!adminOnline()||security.locked||Date.now()>=security.until){lockAdmin();return}
+ const owner=state.role==='super_admin',page=security.page;
+ if(['import','code','members'].includes(page))return adminForm();
+ const actions=[['import','Import Roster'],['manage','Manage Rosters'],['security','Security Settings']];
+ if(owner)actions.push(['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
+ const title=actions.find(a=>a[0]===page)?.[1]||'Admin Access';
+ app.innerHTML='<main class="admin27"><div class="controls">'+button('adminBack','‹ Back')+'<small>'+(owner?'Super Admin':'Admin')+'</small></div><h1>'+title+'</h1><div id="tools27"></div>'+button('lock27','Lock Admin Access','plain')+'</main>';
+ const box=byId('tools27');
+ bind('adminBack',()=>{if(page==='menu'){lockAdmin(true,false);state.tab='Settings';render()}else{security.page='menu';adminView()}});
+ bind('lock27',()=>lockAdmin());
+ if(page==='menu'){
+  box.innerHTML='<p class="note">MFA verified · Locks after 10 minutes of inactivity</p>'+actions.map(([id,t])=>button('tool'+id,t+'  ›','list-button')).join('');
+  for(const [id] of actions)bind('tool'+id,()=>{security.page=id;adminView()});
+ }else if(page==='security'){
+  box.innerHTML='<section class="card"><h2>Authenticator</h2><p class="note">Keep a second authenticator on a separate trusted device. Locking clears unpublished drafts.</p>'+button('backup27','Add Backup Authenticator','primary')+'</section>';
+  bind('backup27',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});
+ }else if(page==='manage'){
+  const items=latestOnly().sort((a,b)=>b.month.localeCompare(a.month));
+  box.innerHTML='<p class="note">Open a published roster as a draft. Attach the official file before publishing a revision.</p>'+items.map((v,i)=>button('edit27'+i,v.team+' · '+v.month.slice(0,7),'list-button')).join('');
+  items.forEach((v,i)=>bind('edit27'+i,()=>{
+   if(!teams.includes(v.team)||latest(v.month,v.team)?.sources.length!==1)return notify('Import a combined roster first.');
+   if(state.importRows.length&&!confirm('Replace the current draft?'))return;
+   wipeDraft();state.importMonth=v.month.slice(0,7);state.importTeam=v.team;state.importRows=JSON.parse(JSON.stringify(v.rows));security.page='import';adminView();
+  }));
+ }else if(owner&&['audit','sessions'].includes(page)){
+  box.textContent='Loading…';
+  control(page).then(rows=>{
+   if(!box.isConnected)return;
+   box.textContent=rows.length?'':'No records yet.';
+   for(const row of rows){
+    const card=document.createElement('section');card.className='card';
+    const time=new Date(row.event_at||row.touched||row.opened).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'});
+    const name=document.createElement('strong');name.textContent=row.who||row.email;card.append(name);
+    const note=document.createElement('p');note.className='note';
+    note.textContent=page==='audit'?[row.action_name,row.detail,time+' MYT'].filter(Boolean).join(' · '):[row.mine?'This session':'Session '+row.sid.slice(0,8),row.touched?'Last active':'Locked',time+' MYT'].join(' · ');
+    card.append(note);box.append(card);
+    if(page==='sessions'&&!row.mine){
+     const b=document.createElement('button');b.textContent='Block session';card.append(b);
+     b.onclick=async()=>{try{if(await fresh27('Block this session?')){await control('revoke',row.sid);adminView()}}catch(e){report(e)}};
+    }
+   }
+  }).catch(()=>box.textContent='Unable to load records. Verify access and try again.');
+ }
+}
+
+function adminForm(){
  const count=daysIn(state.importMonth+'-01');
  let grid='<div class="scroll"><table class="grid"><thead><tr><th>Name</th>'+Array.from({length:count},(_,i)=>'<th>'+ (i+1)+'</th>').join('')+'<th>Remove</th></tr></thead><tbody>'+state.importRows.map((r,i)=>'<tr><td><input data-row="'+i+'" data-field="name" value="'+esc(r.name)+'"></td>'+Array.from({length:count},(_,j)=>'<td><input data-row="'+i+'" data-field="'+j+'" value="'+esc(r.days[j]??'')+'"></td>').join('')+'<td><button data-remove="'+i+'">×</button></td></tr>').join('')+'</tbody></table></div>';
- app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label>Month</label><input id="month" type="month" value="'+state.importMonth+'"><label>Team</label><select id="importTeam">'+teams.map(t=>'<option '+(t===state.importTeam?'selected':'')+'>'+t+'</option>').join('')+'</select><label>System data (Excel)</label><input id="file" type="file" accept=".xlsx,.xls"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><label>Original roster (PDF, JPEG, PNG)</label><input type="file" id="official" accept=".pdf,.jpg,.jpeg,.png"><p class="note">'+esc(state.official?.name||'Select the official document for everyone to view.')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. Only the original document appears in the archive.</p>'+checks()+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open original')+'</div><label><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have checked all names, dates, codes and merged assignments against the original.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
+ app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label for="month">Month</label><div class="month27"><span>'+esc(new Date(state.importMonth+'-01T12:00:00Z').toLocaleString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}))+'</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><input id="month" type="month" value="'+state.importMonth+'"></div><label>Team</label><select id="importTeam">'+teams.map(t=>'<option '+(t===state.importTeam?'selected':'')+'>'+t+'</option>').join('')+'</select><label>System data (Excel)</label><input id="file" type="file" accept=".xlsx,.xls"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><label>Original roster (PDF, JPEG, PNG)</label><input type="file" id="official" accept=".pdf,.jpg,.jpeg,.png"><p class="note">'+esc(state.official?.name||'Select the official document for everyone to view.')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. Only the original document appears in the archive.</p>'+checks()+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open original')+'</div><label class="tick27"><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have verified all names, dates and duty codes against the original roster.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
  installOwnerControls();
- bind('back',()=>{state.admin=false;render()});
- byId('month').onchange=e=>{if(e.target.value){if(state.importRows.length&&!confirm('Discard draft and switch month?')){adminView();return}state.importRows=[];state.official=null;state.importFile=null;state.importMonth=e.target.value;confirmDraft=false;adminView()}};
+ const root=app.querySelector('main');root.classList.add('admin27');
+ const panels=root.querySelectorAll(':scope > .card');
+ panels.forEach((node,i)=>node.hidden=i!==['import','code','members'].indexOf(security.page));
+ root.querySelector('small').textContent=state.role==='super_admin'?'Super Admin':'Admin';
+ root.querySelector('h1').textContent=panels[0].hidden?(security.page==='members'?'Manage Admins':'Team Access Code'):'Import Roster';
+ root.querySelectorAll(':scope > .card > h2').forEach(h=>h.remove());
+ bind('back',()=>{security.page='menu';adminView()});
+ byId('month').onchange=e=>{if(!/^\d{4}-(0[1-9]|1[012])$/.test(e.target.value)){adminView();return}if(e.target.value){if(state.importRows.length&&!confirm('Discard draft and switch month?')){adminView();return}state.importRows=[];state.official=null;state.importFile=null;state.importMonth=e.target.value;confirmDraft=false;adminView()}};
  byId('importTeam').onchange=e=>{if(state.importRows.length&&!confirm('Discard draft and switch team?')){adminView();return}state.importRows=[];state.official=null;state.importFile=null;state.importTeam=e.target.value;confirmDraft=false;adminView()};
  byId('official').onchange=e=>{state.official=e.target.files[0]||null;confirmDraft=false;adminView();if(state.official&&!/\.(pdf|jpeg|jpg|png)$/i.test(state.official.name)){state.official=null;adminView();notify('Choose PDF, JPEG or PNG.')}};
  byId('file').onchange=e=>{
@@ -516,15 +805,15 @@ function adminView(){
  bind('add',()=>{state.importRows.push({name:'',days:Array(count).fill('')});confirmDraft=false;adminView()});
  bind('existing',()=>{const v=latest(state.importMonth+'-01',state.importTeam);if(!v)throw new Error('No current roster');if(v.sources.length>1)throw Error('Upload a combined original for this team first.');state.importRows=JSON.parse(JSON.stringify(v.rows));state.official=null;state.importFile=null;confirmDraft=false;adminView()});
  bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
- bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';app.querySelector('main').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);state.importRows=await extract(state.importFile,state.importMonth);confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{app.querySelector('main').inert=false;b.disabled=false;b.textContent='Read file'}});
- bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:byId('memberRole').value});if(error)throw error;notify('Access updated')});
- bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
-  if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}}
+ bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';b.closest('.card').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);const rows=await extract(state.importFile,state.importMonth);if(!b.isConnected||security.locked)return;state.importRows=rows;confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{if(b.closest('.card'))b.closest('.card').inert=false;b.disabled=false;b.textContent='Read file'}});
+ bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const role=byId('memberRole').value;if(!await fresh27((role==='remove'?'Remove access for ':'Grant admin to ')+email+'?'))return;const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:role});if(error)throw error;notify('Access updated')});
+ bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
+  if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked)throw Error('Admin session locked');}
   const previous=latest(state.importMonth+'-01',state.importTeam);
   const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
   if(result.error){if(path)await db.storage.from('shiftly-originals').remove([path]);throw result.error}
-  confirmDraft=false;state.importRows=[];state.official=null;state.importFile=null;await refresh();notify('Roster published');adminView();
- }finally{app.querySelector('main').inert=false;b.disabled=false}});
+  confirmDraft=false;state.importRows=[];state.official=null;state.importFile=null;await refreshing;await refresh();notify('Roster published');if(state.admin)adminView();
+ }finally{if(b.closest('.card'))b.closest('.card').inert=false;b.disabled=false}});
 }
 
 function installOwnerControls(){
@@ -536,11 +825,11 @@ function installOwnerControls(){
  <label for="repeatPin">Confirm code</label>
  <input type="password" inputmode="numeric" autocomplete="off" maxlength="6" id="repeatPin">
  ${button('rotate','Save access code','primary')}</section>`);
- bind('rotate',async()=>{
+ bind('rotate',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');
    const pin=byId('newPin').value;
    if(!/^\d{6}$/.test(pin)||pin!==byId('repeatPin').value)throw Error('Enter the same six digits twice.');
    if(!confirm('All devices using the previous code must verify again. Continue?'))return;
-   const message=await result(db.rpc('shiftdez_code',{pin,rotate:true}));
+   if(!await fresh27('Change the team code?'))return;const message=await result(db.rpc('shiftdez_code',{pin,rotate:true}));
    if(message!=='ok')throw Error(message);
    byId('newPin').value=byId('repeatPin').value='';
    notify('Access code saved');
@@ -552,26 +841,28 @@ async function sync(){
  if(updating||state.admin||!state.role||!document.querySelector('nav')||document.hidden)return;
  updating=true;
  try{
-   const previous=state.versions[0]?.id;
+   const previous=state.versions.map(v=>v.id).join(',');
    const role=state.role;
    if(await refresh()&&!state.admin&&document.querySelector('nav')&&
-      (role!==state.role||previous!==state.versions[0]?.id||state.tab==='Home'))render();
+      (role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
  }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
 function start(){
+ watchAdmin();
  if(window.top!==window.self){app.textContent='Open ShiftDez directly in your browser.';return}
  if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(monitorUpdates).catch(report);
  document.addEventListener('visibilitychange',sync);
- setInterval(sync,120000);
+ const poll=()=>setTimeout(async()=>{try{await sync()}finally{poll()}},240000+Math.random()*120000);
+ poll();
  if(localStorage.getItem('sd.notice')!==noticeRevision)return showNotice(beginSession);beginSession();
 }
 function beginSession(){
  attachOffline();
  initialize().catch(error=>{
    if(deviceUser()&&(!navigator.onLine||/fetch|network|connection|timeout|load failed/i.test(error.message)))return openOffline();
-   welcome('<h2>Connection unavailable</h2><p>'+esc(error.message)+'</p>'+button('retry','Try again'));
+   welcome('<h2>Connection unavailable</h2><p>'+esc(friendly(error))+'</p>'+button('retry','Try again'));
    bind('retry',()=>location.reload());
  });
 }

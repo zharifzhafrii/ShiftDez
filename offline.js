@@ -95,51 +95,76 @@ async function openOffline(){
  const x=await shelf.get('roster').catch(()=>null);
  if(closing||!shelf.valid(x,id)||deviceUser()!==id)return stopOffline();
  state.session={user:{id}};state.role='user';state.admin=false;state.versions=x.versions;
- state.profile=JSON.parse(localStorage.getItem(profileKey())||'null');
+ state.profile=readProfile();
  offline=true;savedOffline=true;lastSync=x.time;enforceExpiry();
  render();
 }
+const pageJobs=new Map();
+let previewRun=0;
+function allowedPreview(id,v){
+ return !closing&&state.role&&state.session?.user?.id===id&&deviceUser()===id&&state.versions.some(r=>r.id===v.id&&r.original_path===v.original_path);
+}
+async function preparePages(v,id){
+ const cache=await shelf.get('roster').catch(()=>null);
+ if(shelf.valid(cache,id)&&cache.versions.some(r=>r.id===v.id&&r.original_path===v.original_path)){
+  const pages=await shelf.get('doc:'+v.id).catch(()=>null);
+  if(pages?.length)return pages;
+ }
+ if(offline||!navigator.onLine||!allowedPreview(id,v))return null;
+ const data=await result(db.storage.from('shiftly-originals').download(v.original_path));
+ if(!allowedPreview(id,v))return null;
+ await checkFile(data,v.original_path);
+ let pages=[data];
+ if(/\.pdf$/i.test(v.original_path)){
+  const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const doc=await lib.getDocument({data:await data.arrayBuffer(),isEvalSupported:false,enableXfa:false,maxImageSize:32000000}).promise;
+  pages=[];
+  try{
+   for(let n=1;n<=doc.numPages;n++){
+    if(!allowedPreview(id,v))return null;
+    const p=await doc.getPage(n),base=p.getViewport({scale:1}),viewport=p.getViewport({scale:2200/Math.max(base.width,base.height)});
+    const c=document.createElement('canvas');c.width=viewport.width;c.height=viewport.height;
+    await p.render({canvasContext:c.getContext('2d'),viewport}).promise;
+    const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+    c.width=c.height=0;p.cleanup();if(!blob)throw Error('Preview unavailable');pages.push(blob);
+   }
+  }finally{await doc.destroy()}
+ }
+ if(savedOffline&&allowedPreview(id,v))await shelf.storePages(id,v,pages).catch(()=>notify('Preview available online only. Check storage.'));
+ return pages;
+}
+function getPages(v,id){
+ const key=id+':'+v.id;
+ if(!pageJobs.has(key))pageJobs.set(key,preparePages(v,id).finally(()=>pageJobs.delete(key)));
+ return pageJobs.get(key);
+}
+function queuePreviews(){
+ const run=++previewRun,id=state.session?.user?.id;
+ if(!savedOffline||!id||offline||closing)return;
+ setTimeout(async()=>{
+  const month=monthKey(malaysiaToday());
+  const files=latestOnly().filter(v=>v.month===month&&hasDoc(v));
+  files.sort((a,b)=>Number(b.team===state.profile?.team)-Number(a.team===state.profile?.team));
+  for(const v of files){
+   if(run!==previewRun||offline||document.hidden||!allowedPreview(id,v))return;
+   try{await getPages(v,id)}catch{ /* retry on demand or next sync */ }
+  }
+ },600+Math.random()*3500);
+}
 async function drawOriginal(box,v){
- if(!offline&&savedOffline&&lastSync&&deviceUser()===state.session?.user?.id){
-  enforceExpiry();
-  if(!lastSync||closing)return;
-  const preview=await shelf.get('doc:'+v.id).catch(()=>null);
-  if(preview?.length&&box.isConnected&&!closing&&state.versions.some(r=>r.id===v.id)){
-   const sheet=setupDocZoom(box);
-   try{
-    for(const page of preview){
-     const img=new Image();img.alt='Original roster';img.style.width='100%';sheet.append(img);
-     const url=URL.createObjectURL(page);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
-    }
-    return;
-   }catch{box.replaceChildren()}
-  }
+ if(lastSync)enforceExpiry();
+ const id=state.session?.user?.id;
+ if(!id||!allowedPreview(id,v))return;
+ const pages=await getPages(v,id);
+ if(!box.isConnected||!allowedPreview(id,v))return;
+ if(!pages?.length){box.textContent='Preview not saved yet. Reconnect to load the original.';return}
+ const sheet=setupDocZoom(box);
+ for(const page of pages){
+  if(!box.isConnected||!allowedPreview(id,v))return;
+  const img=new Image();img.alt='Original roster';img.style.width='100%';sheet.append(img);
+  const url=URL.createObjectURL(page);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
  }
- if(!box.isConnected||closing)return;
- if(offline){
-  enforceExpiry();
-  if(!lastSync||!state.versions.some(row=>row.id===v.id))return;
-  const pages=await shelf.get('doc:'+v.id);
-  if(!pages?.length){box.textContent='Open this original once online to save a preview for offline use.';return}
-  const sheet=setupDocZoom(box);
-  for(const page of pages){
-   const img=new Image();img.alt='Original roster';img.style.width='100%';sheet.append(img);
-   const url=URL.createObjectURL(page);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
-  }
-  return;
- }
- const id=state.session.user.id;
- const {data,error}=await db.storage.from('shiftly-originals').download(v.original_path);
- if(error)throw error;
- if(!box.isConnected||closing)return;
- await paintRoster(box,data,v.original_path);
- if(!box.isConnected||closing||!savedOffline)return;
- try{
-  const canvases=[...box.querySelectorAll('canvas')];
-  const pages=canvases.length?await Promise.all(canvases.map(c=>new Promise(resolve=>c.toBlob(resolve,'image/png')))):[data];
-  if(pages.some(p=>!p))throw Error();
-  await shelf.storePages(id,v,pages);
- }catch{notify('Preview available online only. Check storage.')}
 }
 function attachOffline(){
  navigator.serviceWorker?.addEventListener("controllerchange",offlineReadiness);
@@ -161,8 +186,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.6'))return false;
-  const cache=await caches.open('shiftdez-shell-2.6');
+  if(!names.includes('shiftdez-shell-2.7'))return false;
+  const cache=await caches.open('shiftdez-shell-2.7');
   const files=['./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

@@ -121,3 +121,50 @@ button.archiveRow{display:flex;align-items:center;justify-content:space-between}
 .edit26[open] summary:after{content:'−'}
 .edit26[open]{padding-bottom:16px}
 .edit26 summary:active{color:var(--accent)}
+.prefs section{background:var(--card);border:1px solid var(--line);border-radius:17px;margin:0 0 12px;overflow:hidden}
+.prefs .srow{font:inherit;font-weight:550;display:flex;align-items:center;width:100%;gap:13px;min-height:52px;background:transparent;border:0;border-radius:0;text-align:left;padding:11px 15px;cursor:pointer;color:var(--text)}
+.prefs section>*+button.srow{border-top:1px solid var(--line)}
+.prefs .srow svg{width:20px;height:20px;stroke:var(--muted);stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.prefs .srow span{margin-left:auto;font-size:21px;line-height:1;color:var(--muted)}
+.prefs summary span{transform:rotate(90deg)}
+.prefs details[open] summary span{transform:rotate(-90deg)}
+.prefs summary::-webkit-details-marker{display:none}
+.prefs .srow:active{box-shadow:inset 0 0 0 1px var(--accent)}
+.prefs .srow:focus-visible{outline-offset:-3px}
+.prefs .fields{padding:0 15px 16px}
+.prefs #offlineReady{margin:-4px 15px 12px 48px;color:var(--muted);font-size:12px;line-height:1.4}
+.prefs .footer{margin:12px auto;line-height:1.4;font-size:12px;text-align:center}
+.notice h2,.notice ul{text-align:left}
+.notice h2{color:var(--accent)}
+.light .notice h2{color:#426600}
+.notice p,.notice li{line-height:1.6;margin-bottom:12px}
+/* Keep the mobile toolbar opaque and independent of scrolling content. */
+.nav{background:#121923;backdrop-filter:none;-webkit-backdrop-filter:none;isolation:isolate;z-index:5}
+.nav button,.nav button:active,.nav button:focus{touch-action:manipulation;-webkit-tap-highlight-color:transparent;opacity:1;background:transparent;transition:none;transform:none;user-select:none;-webkit-user-select:none}
+.nav button span{pointer-events:none;line-height:1.15}
+.nav button:focus-visible{outline-offset:-2px}
+main>header.brand img{display:block;flex:none}
+.admin27 .card{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin27 .card[hidden]{display:none}
+.admin27 .card>input,.admin27 .card>select,.month27{display:block;box-sizing:border-box;min-width:0;width:100%;max-width:100%;height:48px;margin:0;padding:0 12px;border-radius:12px}
+.admin27 .card>input[type=file]{padding:10px;overflow:hidden}
+.admin27 .card>input[type=file]::file-selector-button{border:0;border-radius:7px;font:inherit;font-size:14px;padding:4px 8px;background:var(--line);color:var(--text)}
+.month27{position:relative;display:flex;align-items:center;justify-content:space-between;color:var(--text);background:#111721;border:1px solid var(--line);overflow:hidden}
+.light .month27{background:white}
+.month27 svg{width:19px;fill:none;stroke:var(--muted);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.month27 input{position:absolute;inset:0;opacity:0;margin:0;padding:0;width:100%;height:100%;cursor:pointer}
+.month27 input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.month27:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.admin27 .controls{flex-wrap:wrap}
+.admin27 .card .controls button{flex:1 1 106px}
+#app label.tick27{display:flex;min-height:44px;align-items:flex-start;gap:10px;line-height:1.5;cursor:pointer;text-align:left;padding:9px 0;font-size:14px}
+#app label.tick27 input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:18px!important;height:18px;min-width:18px;padding:0;margin:1px 0 0;border-radius:5px;border:1.5px solid var(--muted);background:transparent;display:grid;place-items:center;cursor:pointer}
+#app label.tick27 input:checked{background:#caf56c;border-color:#98c34c}
+#app .tick27 input:checked:after{content:'';width:4px;height:9px;border:solid #172208;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.mfa27{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:20px;width:min(92vw,410px);max-height:88dvh;overflow:auto;padding:22px;overflow-wrap:anywhere}
+.mfa27::backdrop{background:rgb(0 0 0 / .72)}
+.mfa27 img{display:block;width:min(100%,205px);margin:14px auto;background:white;padding:10px;border-radius:10px}
+.mfa27 input{text-align:center;letter-spacing:5px;font-variant-numeric:tabular-nums}
+.mfa27 summary{cursor:pointer;color:var(--muted);padding:8px 0}
+.mfa27 .note{margin-top:10px}
+.mfa27 .plain{margin-bottom:0}

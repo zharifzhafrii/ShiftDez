@@ -1,7 +1,7 @@
 'use strict';
 const app = document.getElementById('app');
 const cfg = window.SHIFTDEZ_CONFIG;
-const db = window.supabase?.createClient(cfg.url,cfg.key);
+const db = navigator.onLine===false?null:window.supabase?.createClient(cfg.url,cfg.key,{auth:{storageKey:authKey,detectSessionInUrl:false}});
 const teams = ['TV Editorial','Reporters','Digital Editorial'];
 const codes = {X:'Off Day',AL:'Annual Leave',MC:'Medical Leave',CL:'Compassionate Leave',PH:'Public Holiday',RPH:'Replacement Public Holiday',M:'Evening Shift · 3 PM–12 AM',AC:'TV3 · BP 0930, B130',A:'TV3 · BP 0930 (Friday)',DBU:'TV3 · RP 1730, BU8',BUF:'Buletin Utama · Foreign Segment',R1:'TV9 · 7 PM',R2:'TV9 · 7 PM',BD:'Buletin Didik · 7 PM',NL:'Nightline · 12 AM',P:'Parliament',TR:'Training',HRT:'HR Training',PRN:'Election Coverage',KJH:'Karnival Jom Heboh',MM:'Mentor Mentee',BOD:'Book of the day',MR:'Mockrun',STB:'Standby Reader',JR:'Jom Ronda',K9:'Khas TV9'};
 const esc = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,14 +52,14 @@ function staffDay(row,team,date){
  return {...actual,detail:'Digital Editorial · '+actual.detail,transferred:true};
 }
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
-function shell(title,inner){return '<main><header class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small>'+esc(displayName()||'')+'</small></header>'+title+inner+'</main><nav class="nav">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button data-tab="'+n+'" class="'+(state.tab===n?'active':'')+'"><span>'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>'}
+function shell(title,inner){return '<main><header class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small>'+esc(displayName()||'')+'</small></header>'+title+inner+'</main><nav class="nav">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button data-tab="'+n+'" class="'+((state.tab===n||(state.tab==='Archive'&&n==='Settings'))?'active':'')+'"><span>'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>'}
 function loginView(){
  app.innerHTML='<main class="login"><div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div><h1>Welcome</h1><p class="muted">Know your shift. Own your day.</p><div class="card"><form id="login"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><br><br><button class="primary">Sign in</button></form><p class="note" style="margin-top:16px">Contact your ShiftDez administrator for access.</p></div><p class="footer">Developed by MZZAD</p></main>';
  byId('login').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value});if(error)throw error;await initialize()}catch(error){report(error)}finally{btn.disabled=false}};
 }
 
 const brand='<div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div>';
-const admin=()=>['admin','super_admin'].includes(state.role);
+const admin=()=>!offline&&['admin','super_admin'].includes(state.role);
 const keyName=name=>String(name||'').trim().replace(/\s+/g,' ').toUpperCase();
 const normal=name=>keyName(name).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 const displayName=()=>state.profile?.alias||normal(state.profile?.name);
@@ -102,7 +102,8 @@ function welcome(content){
  app.innerHTML=`<main class="login ${content.includes('id="gate"')?'accessCenter':''}">${brand}${content}<p class="footer">Developed by MZZAD</p></main>`;
 }
 function access(){
- welcome(`<h1>Access code</h1><form id="gate"><input class="pin" aria-label="Six-digit code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••"><button class="primary">Continue</button></form>${button('loginAdmin','Admin Login','plain')}`);
+ welcome(`<h1>Access code</h1><form id="gate"><input class="pin" aria-label="Six-digit code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••"><button class="primary">Continue</button></form>${button('loginAdmin','Admin Login','plain')}${privacyPanel()}`);
+ bind('readNotice',()=>showNotice(access,true));
  bind('loginAdmin',()=>{
    loginView();
    byId('login').insertAdjacentHTML('afterend',button('backCode','Use access code','plain'));
@@ -120,12 +121,13 @@ function access(){
      if(response!=='ok')throw Error(response);
      await initialize();
    }catch(error){report(error)}
-   finally{form.querySelector('button').disabled=false}
+   finally{form.reset();form.querySelector('button').disabled=false}
  };
 }
 async function refresh(){
  state.role=await result(db.rpc('shiftly_role'));
  if(!state.role){
+ clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
  document.querySelector(".photoView")?.close();
  state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   state.versions=[]; state.profile=null; state.admin=false;
    access();
@@ -137,13 +139,16 @@ async function refresh(){
    data.push(...page);
    if(page.length<100)break;
  }
+ if(closing||offline)return false;if(!navigator.onLine){await openOffline();return false}
  state.versions=data;
+ await cacheLatest();
  return true;
 }
 async function initialize(){
+ if(!navigator.onLine)return openOffline();
  if(!db)throw Error('Check your connection and reload.');
  state.session=(await result(db.auth.getSession())).session;
- if(!state.session)return access();
+ if(!state.session){await shelf.clear().catch(()=>{});return access()}
  if(!await refresh())return;
  state.profile=JSON.parse(localStorage.getItem(profileKey())||'null');
  if(state.profile&&!teams.includes(state.profile.team))state.profile.team=state.profile.team==='Editors'?'TV Editorial':'Reporters';
@@ -151,8 +156,15 @@ async function initialize(){
  render();
 }
 async function logout(){
- await db.auth.signOut({scope:'local'});
- location.reload();
+ closing=true;clearTimeout(expiryTimer);
+ const id=state.session?.user?.id||deviceUser();
+ if(id)localStorage.removeItem('shiftly.profile.'+id);
+ document.querySelector('.photoView')?.close();
+ state.versions=[];state.profile=null;state.official=null;state.importFile=null;app.replaceChildren();
+ const clear=shelf.clear().catch(()=>notify('Clear site data on shared devices.'));
+ if(db&&navigator.onLine&&!offline)await Promise.race([db.auth.signOut({scope:'local'}).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
+ localStorage.removeItem(authKey);localStorage.removeItem(authKey+'-code-verifier');
+ await clear;location.reload();
 }
 function profileView(){
  welcome('<h1>Choose Your Team</h1>'+teams.map((team,i)=>button('pick'+i,team+'   ›','list-button')).join('')+button('cancel','Back','plain'));
@@ -247,27 +259,106 @@ function teamView(){
  <label><input type="checkbox" id="only"> On duty only</label>
  <div class="card">${people||'No roster'}</div>${originals(v)}`;
 }
+const noticeRevision='2026-12-19.2';
+const noticeCopy={
+ en:['Privacy & Usage Notice','About ShiftDez',
+ 'ShiftDez is an independently developed application designed solely to simplify monthly duty roster checks. It is not an official application of the organisation.',
+ 'Artificial intelligence (AI) was used to assist in the development of ShiftDez. It is not used to monitor users or their devices.',
+ 'Your privacy','ShiftDez does not',
+ ['Access your camera or microphone.','Track your GPS location.','Access your contacts or private messages.','Automatically access your photo gallery or personal files.','Remotely control your device.','Display advertisements or use analytics trackers.','Collect personal information for commercial purposes.'],
+ 'Installing ShiftDez does not grant the developer or administrators remote control of your device.',
+ 'Data & confidentiality',
+ 'Regular users are not required to register or provide an email address. Your selected profile and preferences are stored locally on your device.',
+ 'Only information necessary for application functionality and security is processed. Supabase handles access and stores published rosters and original files. Third-party service providers may retain technical access logs. This device stores current schedules and previews of originals you open for offline use for up to seven days after a successful sync. Changes and access revocations take effect on reconnection. Sign out to remove local copies.',
+ 'ShiftDez is intended for authorised users only. Users must keep their access codes confidential and must not share roster information with unauthorised individuals.',
+ 'Security & responsibility',
+ 'The service provider is committed to responsible development, compliance with applicable laws and the use of legitimate software components. ShiftDez does not knowingly incorporate malicious or unauthorised software.',
+ 'While reasonable security measures are taken, absolute security cannot be guaranteed. To the extent permitted by law, the service provider shall not be liable for losses, data breaches or service disruptions resulting from cyberattacks or circumstances beyond its reasonable control.',
+ 'Roster accuracy & updates',
+ 'Rosters are uploaded monthly and updated when significant changes are made to the official schedule.',
+ 'ShiftDez does not provide real-time updates. Medical leave (MC), emergency leave (EL), shift swaps or other changes not reflected in the official roster will not appear in the application.',
+ 'In the event of any discrepancy, the latest official roster issued by management shall take precedence. Any errors or application-related issues may be reported to the Super Admin.',
+ 'Acknowledgement','I have read, understood and agree to the Privacy & Usage Notice.','Agree & Continue','Back'],
+ ms:['Notis Privasi & Penggunaan','Mengenai ShiftDez',
+ 'ShiftDez merupakan aplikasi yang dibangunkan secara bebas bagi memudahkan semakan jadual bertugas bulanan. Ia bukan aplikasi rasmi organisasi.',
+ 'Teknologi kecerdasan buatan (AI) digunakan bagi membantu pembangunan ShiftDez dan tidak digunakan untuk memantau pengguna atau peranti mereka.',
+ 'Privasi anda','ShiftDez tidak',
+ ['Mengakses kamera atau mikrofon.','Menjejaki lokasi GPS.','Mengakses senarai kenalan atau mesej peribadi.','Mengakses galeri gambar atau fail peribadi secara automatik.','Mengawal peranti dari jarak jauh.','Memaparkan iklan atau menggunakan penjejak analitik.','Mengumpul maklumat peribadi bagi tujuan komersial.'],
+ 'Pemasangan ShiftDez tidak memberikan pembangun atau pentadbir aplikasi kuasa untuk mengawal peranti anda dari jarak jauh.',
+ 'Data & kerahsiaan',
+ 'Pengguna biasa tidak perlu mendaftar atau memberikan alamat e-mel. Profil pilihan dan tetapan pengguna disimpan secara tempatan pada peranti masing-masing.',
+ 'Hanya maklumat yang diperlukan bagi pengoperasian dan keselamatan aplikasi diproses. Supabase mengurus akses serta menyimpan jadual yang diterbitkan dan fail asal. Penyedia perkhidmatan pihak ketiga mungkin menyimpan rekod akses teknikal. Peranti ini menyimpan jadual terkini dan pratonton dokumen asal yang anda buka untuk kegunaan luar talian sehingga tujuh hari selepas penyelarasan berjaya. Perubahan dan pembatalan akses berkuat kuasa apabila sambungan kembali. Log keluar untuk memadam salinan tempatan.',
+ 'ShiftDez dikhususkan untuk pengguna yang dibenarkan sahaja. Pengguna bertanggungjawab menjaga kerahsiaan kod akses dan tidak berkongsi maklumat jadual dengan pihak yang tidak dibenarkan.',
+ 'Keselamatan & tanggungjawab',
+ 'Penyedia perkhidmatan komited terhadap pembangunan aplikasi secara bertanggungjawab, pematuhan undang-undang yang berkuat kuasa serta penggunaan komponen perisian daripada sumber yang sah. ShiftDez tidak menggunakan perisian berniat jahat atau tidak dibenarkan secara sengaja.',
+ 'Walaupun langkah keselamatan sewajarnya diambil, keselamatan mutlak tidak dapat dijamin. Setakat yang dibenarkan undang-undang, penyedia perkhidmatan tidak bertanggungjawab terhadap kerugian, kebocoran data atau gangguan perkhidmatan akibat serangan siber atau keadaan di luar kawalan munasabahnya.',
+ 'Ketepatan & kemas kini jadual',
+ 'Jadual dimuat naik secara bulanan dan dikemas kini sekiranya terdapat perubahan besar pada jadual rasmi.',
+ 'ShiftDez tidak menyediakan kemas kini secara masa nyata. Cuti sakit (MC), cuti kecemasan (EL), pertukaran syif atau perubahan lain yang tidak dinyatakan dalam jadual rasmi tidak akan dipaparkan dalam aplikasi.',
+ 'Sekiranya terdapat percanggahan, jadual rasmi terkini yang dikeluarkan oleh pihak pengurusan hendaklah dijadikan rujukan utama. Sebarang kesilapan atau masalah berkaitan aplikasi boleh dimaklumkan kepada Super Admin.',
+ 'Pengakuan pengguna','Saya telah membaca, memahami dan bersetuju dengan Notis Privasi & Penggunaan ini.','Setuju & Teruskan','Kembali']
+};
+function privacyPanel(){return button('readNotice','Privacy & Usage Notice  ›','list-button')}
+function showNotice(done,review=false,lang=localStorage.getItem('sd.lang')==='ms'?'ms':'en'){
+ const t=noticeCopy[lang];
+ let number=0;
+ const body=t.slice(1,20).map((line,i)=>[1,4,8,12,15,19].includes(i+1)?'<h2>'+(++number)+'. '+esc(line)+'</h2>':Array.isArray(line)?'<ul>'+line.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(line)+'</p>').join('');
+ const back=button('noticeBack',t[22],'plain');
+ app.innerHTML='<main class="notice" lang="'+lang+'"><div class="languages">'+(review?back:'')+['en','ms'].map(l=>'<button aria-pressed="'+(lang===l)+'" id="lang'+l+'">'+(l==='en'?'ENG':'BM')+'</button>').join('')+'</div>'+brand+'<p class="tag">Know your shift. Own your day.</p><h1>'+esc(t[0])+'</h1>'+body+(review?'<p>'+esc(t[20])+'</p>'+button('returnNotice',t[22],'primary'):'<label><input type="checkbox" id="ack">'+esc(t[20])+'</label><button disabled class="primary" id="agree">'+esc(t[21])+'</button>')+'<p class="footer">Developed by MZZAD</p></main>';
+ window.scrollTo(0,0);
+ for(const l of ['en','ms'])bind('lang'+l,()=>{if(lang!==l){localStorage.setItem('sd.lang',l);showNotice(done,review,l)}});
+ const finish=()=>{window.scrollTo(0,0);done()};
+ if(review){bind('noticeBack',finish);bind('returnNotice',finish);return}
+ const ack=byId('ack'),agree=byId('agree');
+ ack.onchange=()=>agree.disabled=!ack.checked;
+ bind('agree',()=>{if(!ack.checked||agree.disabled)return;localStorage.setItem('sd.notice',noticeRevision);agree.disabled=true;finish()});
+}
+async function checkFile(blob,name,excel=false){
+ const ext=String(name).split('.').pop().toLowerCase();
+ const signatures=excel?{xlsx:[80,75,3,4],xls:[208,207,17,224,161,177,26,225]}:{pdf:[37,80,68,70,45],png:[137,80,78,71,13,10,26,10],jpg:[255,216,255],jpeg:[255,216,255]};
+ if(!Object.hasOwn(signatures,ext)||!blob?.size||blob.size>20*1024*1024)throw Error('Select a supported file up to 20 MB.');
+ const header=new Uint8Array(await blob.slice(0,8).arrayBuffer());
+ if(!signatures[ext].every((v,i)=>header[i]===v))throw Error('The file content does not match its extension. Check the original.');
+}
+function archiveMarkup(){
+ const months=[...new Set(state.versions.map(v=>v.month))].sort().reverse();
+ const cards=months.map(month=>{
+  const heading=esc(fmt(month,{month:'long',year:'numeric'}));
+  const rows=teams.map(team=>{
+   const roster=latest(month,team);
+   const sources=roster?.sources||[];
+   const files=sources.filter(hasDoc);
+   const label=files.length?'Updated '+esc(new Date(Math.max(...sources.map(v=>Date.parse(v.created_at)))).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):roster?'Original unavailable':'Not published';
+   const body='<span>'+esc(team)+'<small>'+label+'</small></span>';
+   if(files.length>1)return '<details class="archiveRow"><summary>'+body+'</summary>'+originals({sources:files})+'</details>';
+   return '<button class="archiveRow" '+(files.length?'data-original="'+esc(files[0].id)+'"':'disabled')+'>'+body+(files.length?'<b aria-hidden="true">›</b>':'')+'</button>';
+  }).join('');
+  return '<section class="card archiveMonth"><h2>'+heading+'</h2>'+rows+'</section>';
+ }).join('');
+ return button('archiveBack','‹ Settings','archiveBack')+'<h1>Roster Archive</h1>'+(cards||'<p>No rosters yet.</p>');
+}
 function settings(){
- const archive=[...state.versions].sort((a,b)=>b.month.localeCompare(a.month)||teams.indexOf(a.team)-teams.indexOf(b.team)).map(v=>`<details class="card" data-doc="${esc(v.id)}"><summary style="cursor:pointer;padding:10px 0">${esc(v.team)} · ${esc(new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}))}<br><small>Updated ${esc(new Date(v.created_at).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}))}</small></summary>${hasDoc(v)?'<div class="preview"></div>'+originals({sources:[v]}):'<p>Original document unavailable.</p>'}</details>`).join('')||'<p>No rosters yet.</p>';
 
 
  return `<h1>Settings</h1><div class="card"><h2>Edit Profile</h2>
  ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">${button('saveName','Save','primary')}`:''}
  ${button('choose','Choose Your Team','list-button')}</div>
- ${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
- ${admin()?button('admin','Admin Access  ›','list-button'):''}<h2>Roster Archive</h2>${archive}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.3<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
+ ${privacyPanel()}<p class="note" id="offlineReady" role="status"></p>${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
+ ${admin()?button('admin','Admin Access  ›','list-button'):''}${button("openArchive","Roster Archive  ›","list-button")}
+ ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.5<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
- const views={Home:home,Roster:roster,Team:teamView,Settings:settings};
- app.innerHTML=shell('',views[state.tab]());
+ const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
+ app.innerHTML=shell('',offlineNote()+views[state.tab]());
+ offlineReadiness();
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
    if(state.tab==='Home')state.date=malaysiaToday();
    state.tab=b.dataset.tab;render();
  });
  bind('installApp',async()=>{if(!installEvent){byId('installHelp').hidden=false;return}const ev=installEvent;installEvent=null;await ev.prompt()});
  bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
+ bind('readNotice',()=>showNotice(render,true));
  bind('choose',profileView);
  bind('saveName',()=>{
    state.profile.alias=byId('display').value.trim();
@@ -287,7 +378,7 @@ function render(){
    byId('teamSearch').oninput=filter;
    byId('only').onchange=filter;
  }
- bind('refresh',async()=>{if(await refresh())render()});
+ bind('refresh',async()=>{if(offline){if(navigator.onLine)location.reload();else notify('Connect to sync your roster.');return}if(await refresh())render()});
 
  bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});
@@ -295,17 +386,8 @@ function render(){
  bind('appearance',()=>{document.body.classList.toggle('light');localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
  bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
  bind('admin',()=>{state.admin=true;render()});bind('signout',logout);
- document.querySelectorAll('[data-doc]').forEach(d=>d.ontoggle=async()=>{
- const box=d.querySelector('.preview');
- if(!box||!d.open||box.dataset.busy)return;
- box.dataset.busy='1';box.textContent='Loading original…';
- try{
- const v=state.versions.find(r=>r.id===d.dataset.doc);
- const {data,error}=await db.storage.from('shiftly-originals').download(v.original_path);
- if(error)throw error;
- await paintRoster(box,data,v.original_path);
- }catch{box.textContent='Preview unavailable. Open the original below.';delete box.dataset.busy}
- });
+ bind('openArchive',()=>{state.tab='Archive';render();window.scrollTo(0,0)});
+ bind('archiveBack',()=>{state.tab='Settings';render();window.scrollTo(0,0)});
  document.querySelectorAll("[data-original]").forEach(b=>b.onclick=()=>{const v=state.versions.find(r=>r.id===b.dataset.original);if(v)showRoster(v)});
 }
 function loadScript(url){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=url;script.onload=resolve;script.onerror=()=>reject(new Error('Could not load import engine. Check internet connection.'));document.head.append(script)})}
@@ -380,12 +462,16 @@ function positionedRows(words,count){
  return out;
 }
 async function extract(file,month){
+ await checkFile(file,file.name,true);
  const count=daysIn(month+'-01');const name=file.name.toLowerCase();
  if(/\.(xlsx|xls|csv)$/.test(name)){
-   if(!window.XLSX)await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
-   const book=XLSX.read(await file.arrayBuffer(),{type:'array'});let lastError;
+   if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+   const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellHTML:false,cellFormula:false,bookVBA:false});let lastError;
    for(const sheetName of book.SheetNames){
      const sheet=book.Sheets[sheetName];
+     if(!sheet?.['!ref'])continue;
+     const bounds=XLSX.utils.decode_range(sheet['!ref']);
+     if(bounds.e.r>=5000||bounds.e.c>=256)throw Error('Sheet too large. Export the roster range only.');
      for(const merge of sheet['!merges']||[]){
        const {s,e}=merge;
        if(s.r!==e.r || e.c-s.c>31)continue;
@@ -398,18 +484,7 @@ async function extract(file,month){
    }
    throw lastError;
  }
- let image=file;
- if(name.endsWith('.pdf')){
-   const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
-   pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
-   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;const page=await pdf.getPage(1);const viewport=page.getViewport({scale:1});const data=await page.getTextContent();
-   const words=data.items.flatMap(item=>{if(!item.str?.trim())return [];const t=item.transform;const size=Math.max(1,item.height||Math.abs(t[3]));const parts=item.str.trim().split(/\s+/);if(parts.length===1)return [{text:parts[0],x:t[4],y:viewport.height-t[5],w:item.width,h:size}];return [{text:item.str.trim(),x:t[4],y:viewport.height-t[5],w:item.width,h:size}]});
-   if(words.length>15){try{return positionedRows(words,count)}catch(error){if(!error.message.startsWith('Day header'))throw error}}
-   const canvas=document.createElement('canvas'),scale=3,view=page.getViewport({scale});canvas.width=view.width;canvas.height=view.height;await page.render({canvasContext:canvas.getContext('2d'),viewport:view}).promise;image=canvas;
- }
- if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
- const worker=await Tesseract.createWorker('eng',1);
- try{const {data}=await worker.recognize(image);const words=(data.words||[]).map(w=>({text:w.text,x:w.bbox.x0,y:(w.bbox.y0+w.bbox.y1)/2,w:w.bbox.x1-w.bbox.x0,h:w.bbox.y1-w.bbox.y0}));return positionedRows(words,count)}finally{await worker.terminate()}
+ throw Error('Use an Excel workbook.');
 }
 function adminView(){
  const count=daysIn(state.importMonth+'-01');
@@ -437,7 +512,7 @@ function adminView(){
  bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
  bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';app.querySelector('main').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);state.importRows=await extract(state.importFile,state.importMonth);confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{app.querySelector('main').inert=false;b.disabled=false;b.textContent='Read file'}});
  bind('grant',async()=>{const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:byId('memberRole').value});if(error)throw error;notify('Access updated')});
- bind('publish',async()=>{if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
+ bind('publish',async()=>{if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
   if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}}
   const previous=latest(state.importMonth+'-01',state.importTeam);
   const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
@@ -467,6 +542,7 @@ function installOwnerControls(){
 }
 let updating=false;
 async function sync(){
+ if(offline){if(navigator.onLine&&!document.hidden&&db&&state.role){try{await result(db.rpc('shiftly_role'));location.reload()}catch{}}return}
  if(updating||state.admin||!state.role||!document.querySelector('nav')||document.hidden)return;
  updating=true;
  try{
@@ -474,15 +550,21 @@ async function sync(){
    const role=state.role;
    if(await refresh()&&!state.admin&&document.querySelector('nav')&&
       (role!==state.role||previous!==state.versions[0]?.id||state.tab==='Home'))render();
- }catch(error){notify('Unable to refresh. Check connection.')}
+ }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
 function start(){
+ if(window.top!==window.self){app.textContent='Open ShiftDez directly in your browser.';return}
  if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(monitorUpdates).catch(report);
  document.addEventListener('visibilitychange',sync);
  setInterval(sync,120000);
+ if(localStorage.getItem('sd.notice')!==noticeRevision)return showNotice(beginSession);beginSession();
+}
+function beginSession(){
+ attachOffline();
  initialize().catch(error=>{
+   if(deviceUser()&&(!navigator.onLine||/fetch|network|connection|timeout|load failed/i.test(error.message)))return openOffline();
    welcome('<h2>Connection unavailable</h2><p>'+esc(error.message)+'</p>'+button('retry','Try again'));
    bind('retry',()=>location.reload());
  });
@@ -584,13 +666,7 @@ async function showRoster(v,file){
  document.body.append(dialog);
  dialog.showModal();
  try{
- let blob=file;
- if(!blob){
- const {data,error}=await db.storage.from('shiftly-originals').download(v.original_path);
- if(error)throw error;
- blob=data;
- }
- if(dialog.open)await paintRoster(stage,blob,file?.name||v.original_path);
+ if(file)await paintRoster(stage,file,file.name);else await drawOriginal(stage,v);
  }catch{
  stage.textContent='Unable to load the original roster. ';
  const retry=document.createElement('button');retry.textContent='Try again';
@@ -599,11 +675,12 @@ async function showRoster(v,file){
  }
 }
 async function paintRoster(box,data,path){
+ await checkFile(data,path);
  const sheet=setupDocZoom(box);
  if(/\.pdf$/i.test(path)){
  const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
  lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
- const pdf=await lib.getDocument({data:await data.arrayBuffer()}).promise;
+ const pdf=await lib.getDocument({data:await data.arrayBuffer(),isEvalSupported:false,enableXfa:false,maxImageSize:32000000}).promise;
  try{for(let i=1;i<=pdf.numPages&&box.isConnected;i++){
  const page=await pdf.getPage(i),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(base.width,base.height)});
  const c=document.createElement('canvas');c.width=viewport.width;c.height=viewport.height;c.style.width='100%';c.setAttribute('aria-label','Original page '+i);sheet.append(c);

@@ -244,6 +244,7 @@ function monthGrid(){
 
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
+ if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs').catch(()=>{});
  const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+originals(v);
 }
 function teamView(){
@@ -259,17 +260,17 @@ function teamView(){
  <label><input type="checkbox" id="only"> On duty only</label>
  <div class="card">${people||'No roster'}</div>${originals(v)}`;
 }
-const noticeRevision='2026-12-19.2';
+const noticeRevision='2026-12-20.1';
 const noticeCopy={
  en:['Privacy & Usage Notice','About ShiftDez',
- 'ShiftDez is an independently developed application designed solely to simplify monthly duty roster checks. It is not an official application of the organisation.',
+ 'ShiftDez is an independent monthly roster viewer created, designed and developed by Mas Zharif Zhafri Aziz Desa (MZZAD). It is not an official organisation app.',
  'Artificial intelligence (AI) was used to assist in the development of ShiftDez. It is not used to monitor users or their devices.',
  'Your privacy','ShiftDez does not',
  ['Access your camera or microphone.','Track your GPS location.','Access your contacts or private messages.','Automatically access your photo gallery or personal files.','Remotely control your device.','Display advertisements or use analytics trackers.','Collect personal information for commercial purposes.'],
  'Installing ShiftDez does not grant the developer or administrators remote control of your device.',
  'Data & confidentiality',
  'Regular users are not required to register or provide an email address. Your selected profile and preferences are stored locally on your device.',
- 'Only information necessary for application functionality and security is processed. Supabase handles access and stores published rosters and original files. Third-party service providers may retain technical access logs. This device stores current schedules and previews of originals you open for offline use for up to seven days after a successful sync. Changes and access revocations take effect on reconnection. Sign out to remove local copies.',
+ 'We process access details, rosters and original files. Service providers may retain technical logs. Schedules and opened previews are available offline for up to seven days after sync. Access changes apply on reconnection. Sign out to clear local copies.',
  'ShiftDez is intended for authorised users only. Users must keep their access codes confidential and must not share roster information with unauthorised individuals.',
  'Security & responsibility',
  'The service provider is committed to responsible development, compliance with applicable laws and the use of legitimate software components. ShiftDez does not knowingly incorporate malicious or unauthorised software.',
@@ -280,14 +281,14 @@ const noticeCopy={
  'In the event of any discrepancy, the latest official roster issued by management shall take precedence. Any errors or application-related issues may be reported to the Super Admin.',
  'Acknowledgement','I have read, understood and agree to the Privacy & Usage Notice.','Agree & Continue','Back'],
  ms:['Notis Privasi & Penggunaan','Mengenai ShiftDez',
- 'ShiftDez merupakan aplikasi yang dibangunkan secara bebas bagi memudahkan semakan jadual bertugas bulanan. Ia bukan aplikasi rasmi organisasi.',
+ 'ShiftDez merupakan hasil cetusan idea, reka bentuk dan pembangunan secara bebas oleh Mas Zharif Zhafri Aziz Desa (MZZAD). Aplikasi semakan jadual bulanan ini bukan aplikasi rasmi organisasi.',
  'Teknologi kecerdasan buatan (AI) digunakan bagi membantu pembangunan ShiftDez dan tidak digunakan untuk memantau pengguna atau peranti mereka.',
  'Privasi anda','ShiftDez tidak',
  ['Mengakses kamera atau mikrofon.','Menjejaki lokasi GPS.','Mengakses senarai kenalan atau mesej peribadi.','Mengakses galeri gambar atau fail peribadi secara automatik.','Mengawal peranti dari jarak jauh.','Memaparkan iklan atau menggunakan penjejak analitik.','Mengumpul maklumat peribadi bagi tujuan komersial.'],
  'Pemasangan ShiftDez tidak memberikan pembangun atau pentadbir aplikasi kuasa untuk mengawal peranti anda dari jarak jauh.',
  'Data & kerahsiaan',
  'Pengguna biasa tidak perlu mendaftar atau memberikan alamat e-mel. Profil pilihan dan tetapan pengguna disimpan secara tempatan pada peranti masing-masing.',
- 'Hanya maklumat yang diperlukan bagi pengoperasian dan keselamatan aplikasi diproses. Supabase mengurus akses serta menyimpan jadual yang diterbitkan dan fail asal. Penyedia perkhidmatan pihak ketiga mungkin menyimpan rekod akses teknikal. Peranti ini menyimpan jadual terkini dan pratonton dokumen asal yang anda buka untuk kegunaan luar talian sehingga tujuh hari selepas penyelarasan berjaya. Perubahan dan pembatalan akses berkuat kuasa apabila sambungan kembali. Log keluar untuk memadam salinan tempatan.',
+ 'Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Jadual dan pratonton yang dibuka boleh dilihat di luar talian sehingga tujuh hari selepas penyelarasan. Perubahan akses berkuat kuasa apabila kembali dalam talian. Log keluar untuk memadam salinan setempat.',
  'ShiftDez dikhususkan untuk pengguna yang dibenarkan sahaja. Pengguna bertanggungjawab menjaga kerahsiaan kod akses dan tidak berkongsi maklumat jadual dengan pihak yang tidak dibenarkan.',
  'Keselamatan & tanggungjawab',
  'Penyedia perkhidmatan komited terhadap pembangunan aplikasi secara bertanggungjawab, pematuhan undang-undang yang berkuat kuasa serta penggunaan komponen perisian daripada sumber yang sah. ShiftDez tidak menggunakan perisian berniat jahat atau tidak dibenarkan secara sengaja.',
@@ -338,14 +339,19 @@ function archiveMarkup(){
  return button('archiveBack','‹ Settings','archiveBack')+'<h1>Roster Archive</h1>'+(cards||'<p>No rosters yet.</p>');
 }
 function settings(){
-
-
- return `<h1>Settings</h1><div class="card"><h2>Edit Profile</h2>
- ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">${button('saveName','Save','primary')}`:''}
- ${button('choose','Choose Your Team','list-button')}</div>
- ${privacyPanel()}<p class="note" id="offlineReady" role="status"></p>${installPanel()}${button('appearance','Switch appearance','list-button')+button('share','Share app','list-button')+button('refresh','Refresh roster','list-button')}
- ${admin()?button('admin','Admin Access  ›','list-button'):''}${button("openArchive","Roster Archive  ›","list-button")}
- ${button('signout','Sign out','plain')}<p class="footer">ShiftDez V2.5<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
+ const row=(id,label)=>button(id,label,'list-button');
+ return `<h1>Settings</h1>
+ <details class="edit26"><summary>Edit Profile</summary>
+ ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">`:''}
+ ${row('choose','Choose Your Team')}
+ ${state.profile?button('saveName','Save','primary'):''}</details>
+ ${row('appearance','Switch Appearance')}
+ ${row('checkUpdate','Check for updates')}
+ ${privacyPanel()}${row('share','Share App')}${row('refresh','Refresh Roster')}
+ <p class="note" id="offlineReady" role="status"></p>
+ ${row('openArchive','Roster Archive  ›')}
+ ${admin()?row('admin','Admin Access  ›'):''}${installPanel()}
+ ${button('signout','Sign out','plain')}<p class="footer">ShiftDez v2.6<br>Know your shift. Own your day.<br>Developed by MZZAD</p>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
@@ -511,8 +517,8 @@ function adminView(){
  bind('existing',()=>{const v=latest(state.importMonth+'-01',state.importTeam);if(!v)throw new Error('No current roster');if(v.sources.length>1)throw Error('Upload a combined original for this team first.');state.importRows=JSON.parse(JSON.stringify(v.rows));state.official=null;state.importFile=null;confirmDraft=false;adminView()});
  bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
  bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';app.querySelector('main').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);state.importRows=await extract(state.importFile,state.importMonth);confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{app.querySelector('main').inert=false;b.disabled=false;b.textContent='Read file'}});
- bind('grant',async()=>{const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:byId('memberRole').value});if(error)throw error;notify('Access updated')});
- bind('publish',async()=>{if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
+ bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:byId('memberRole').value});if(error)throw error;notify('Access updated')});
+ bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; app.querySelector('main').inert=true;const b=byId('publish');b.disabled=true;let path=null;try{
   if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}}
   const previous=latest(state.importMonth+'-01',state.importTeam);
   const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
@@ -572,7 +578,7 @@ function beginSession(){
 let installEvent=null;
 const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function installPanel(){
- return '<div class="card"><h2>ShiftDez</h2>'+(standalone()?'<p>Running as an app</p>':button('installApp','Install ShiftDez','primary')+'<p id="installHelp" class="note" hidden>Android · Open in Chrome, tap ⋮, then Add to Home screen and Install or Create shortcut.<br><br>iPhone · Open in Safari, tap Share, then Add to Home Screen and Add.</p>')+'<p>'+button('checkUpdate','Check for updates','list-button')+'</p></div>';
+ return standalone()?'':button('installApp','Install ShiftDez','primary')+'<p id="installHelp" class="note" hidden>Android · Open in Chrome, tap ⋮, then Add to Home screen and Install or Create shortcut.<br><br>iPhone · Open in Safari, tap Share, then Add to Home Screen and Add.</p>';
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
 window.addEventListener('appinstalled',()=>{installEvent=null;notify('ShiftDez installed');if(byId('installApp'))byId('installApp').hidden=true});

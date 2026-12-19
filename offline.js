@@ -100,6 +100,22 @@ async function openOffline(){
  render();
 }
 async function drawOriginal(box,v){
+ if(!offline&&savedOffline&&lastSync&&deviceUser()===state.session?.user?.id){
+  enforceExpiry();
+  if(!lastSync||closing)return;
+  const preview=await shelf.get('doc:'+v.id).catch(()=>null);
+  if(preview?.length&&box.isConnected&&!closing&&state.versions.some(r=>r.id===v.id)){
+   const sheet=setupDocZoom(box);
+   try{
+    for(const page of preview){
+     const img=new Image();img.alt='Original roster';img.style.width='100%';sheet.append(img);
+     const url=URL.createObjectURL(page);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+    }
+    return;
+   }catch{box.replaceChildren()}
+  }
+ }
+ if(!box.isConnected||closing)return;
  if(offline){
   enforceExpiry();
   if(!lastSync||!state.versions.some(row=>row.id===v.id))return;
@@ -127,7 +143,7 @@ async function drawOriginal(box,v){
 }
 function attachOffline(){
  navigator.serviceWorker?.addEventListener("controllerchange",offlineReadiness);
- window.addEventListener('offline',()=>{if(state.role&&!offline){if(state.admin){state.admin=false;notify('Offline. Admin tools paused.')}openOffline()}});
+ window.addEventListener('offline',()=>{document.querySelector('.photoView')?.close();if(state.role&&!offline){if(state.admin){state.admin=false;notify('Offline. Admin tools paused.')}openOffline()}});
  window.addEventListener('online',()=>{if(offline||!db)location.reload();else sync()});
  window.addEventListener('storage',e=>{if(e.key===authKey&&state.session&&deviceUser()!==state.session.user.id)location.reload()});
  window.addEventListener('pageshow',()=>{if(lastSync)enforceExpiry()});
@@ -145,8 +161,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.5'))return false;
-  const cache=await caches.open('shiftdez-shell-2.5');
+  if(!names.includes('shiftdez-shell-2.6'))return false;
+  const cache=await caches.open('shiftdez-shell-2.6');
   const files=['./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

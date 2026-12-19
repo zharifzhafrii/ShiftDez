@@ -113,3 +113,11 @@ button.archiveRow{display:flex;align-items:center;justify-content:space-between}
 .archiveRow b{font-size:26px;color:var(--accent)}
 .light .archiveRow b{color:#375700}
 .archiveRow:disabled{opacity:.72}
+.notice p:not(.tag):not(.footer){text-align:justify;text-align-last:start;line-height:1.62;hyphens:auto}
+.edit26{border:1px solid #434b58;border-radius:15px;padding:0 16px;margin:12px 0}
+.edit26 summary{cursor:pointer;padding:17px 0;font-weight:650;list-style:none}
+.edit26 summary::-webkit-details-marker{display:none}
+.edit26 summary:after{content:'+';float:right}
+.edit26[open] summary:after{content:'−'}
+.edit26[open]{padding-bottom:16px}
+.edit26 summary:active{color:var(--accent)}

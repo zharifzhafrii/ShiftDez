@@ -1,4 +1,4 @@
-const CACHE = 'shiftdez-shell-2.5';
+const CACHE = 'shiftdez-shell-2.6';
 const SHELL = ['./','./index.html','./style.css','./offline.js','./app.js','./splash.js','./config.js','./manifest.json','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path=>new Request(path,{cache:"reload"}))))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key=>key.startsWith("shiftdez-shell-") && key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
@@ -7,6 +7,6 @@ self.addEventListener('fetch',event=>{
  const req=event.request;
  const url=new URL(req.url);if(req.mode==="navigate")url.search="";
  if(req.method!=='GET'||!allowed.has(url.href))return;
- event.respondWith(fetch(req).catch(async()=> (await (await caches.open(CACHE)).match(url.href))||Response.error()));
+ event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(url.href)) || fetch(req)));
 });
 self.addEventListener('message',e=>{if(e.data==='activate')e.waitUntil(self.skipWaiting())});

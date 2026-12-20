@@ -22,28 +22,53 @@ const shelf=(()=>{
  }
  const clear=()=>run(s=>s.clear(),'readwrite');
  const valid=(x,id,now=Date.now())=>!!id&&x?.id===id&&Number.isFinite(x.time)&&now>=x.time&&now-x.time<lifetime;
- const get=k=>run(s=>s.get(k));
+ const raw=k=>run(s=>s.get(k));
+ const aad=(id,k)=>new TextEncoder().encode(JSON.stringify([location.pathname.replace(/index\.html$/,''),id,k]));
+ const pack=async(key,data,additionalData)=>{
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  return {iv,body:await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data)};
+ };
+ const unpack=(key,x,additionalData)=>crypto.subtle.decrypt({name:'AES-GCM',iv:x.iv,additionalData},key,x.body);
+ async function get(k){
+  const id=deviceUser();
+  if(!id)return null;
+  const x=await raw(k);
+  if(!x)return null;
+  if(x.format!==28){await clear();return null}
+  const key=await raw('key28');
+  if(!key||id!==deviceUser())return null;
+  if(k==='roster')return JSON.parse(new TextDecoder().decode(await unpack(key,x,aad(id,k))));
+  const pages=[];
+  for(const [i,v] of x.items.entries())pages.push(new Blob([await unpack(key,v,aad(id,[k,i,v.type]))],{type:v.type}));
+  return pages;
+ }
  async function save(snapshot){
-  const keys=new Set(snapshot.versions.map(v=>'doc:'+v.id));
+  const id=snapshot.id;
+  const old=await get('roster').catch(()=>null);
+  const keep=valid(old,id);
+  const key=(keep&&await raw('key28'))||await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const saved=await pack(key,new TextEncoder().encode(JSON.stringify(snapshot)),aad(id,'roster'));
+  if(closing||deviceUser()!==id||!state.role)return;
+  const keys=new Set(snapshot.versions.map(v=>v.id));
   await run(s=>{
-   const req=s.get('roster');
-   req.onsuccess=()=>{
-    const old=req.result;
-    if(!valid(old,snapshot.id))s.clear();
-    else for(const v of old.versions)if(!keys.has('doc:'+v.id))s.delete('doc:'+v.id);
-    s.put(snapshot,'roster');
-   };
+   if(!keep)s.clear();
+   else for(const v of old.versions)if(!keys.has(v.id))s.delete('doc:'+v.id);
+   s.put(key,'key28');
+   s.put({...saved,format:28},'roster');
   },'readwrite');
  }
  async function storePages(id,v,pages){
-  await run(s=>{
-   const req=s.get('roster');
-   req.onsuccess=()=>{
-    const x=req.result;
-    if(valid(x,id)&&x.versions.some(row=>row.id===v.id&&row.original_path===v.original_path))s.put(pages,'doc:'+v.id);
-   };
-  },'readwrite');
+  const key=await raw('key28'),k='doc:'+v.id,items=[];
+  if(!key)return;
+  for(const [i,p] of pages.entries()){
+   if(!allowedPreview(id,v))return;
+   items.push({...await pack(key,await p.arrayBuffer(),aad(id,[k,i,p.type])),type:p.type});
+  }
+  const x=await get('roster');
+  if(valid(x,id)&&allowedPreview(id,v)&&x.versions.some(row=>row.id===v.id&&row.original_path===v.original_path))
+   await run(s=>s.put({format:28,items},k),'readwrite');
  }
+
  return {clear,valid,get,save,storePages,lifetime};
 })();
 let offline=false,lastSync=0,expiryTimer,closing=false,savedOffline=false;
@@ -116,12 +141,12 @@ async function preparePages(v,id){
  await checkFile(data,v.original_path);
  let pages=[data];
  if(/\.pdf$/i.test(v.original_path)){
-  const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
-  lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const lib=await import('./pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc='./pdf.worker.min.mjs';
   const doc=await lib.getDocument({data:await data.arrayBuffer(),isEvalSupported:false,enableXfa:false,maxImageSize:32000000}).promise;
   pages=[];
   try{
-   for(let n=1;n<=doc.numPages;n++){
+   if(doc.numPages>30)throw Error('Select a PDF of up to 30 pages.');for(let n=1;n<=doc.numPages;n++){
     if(!allowedPreview(id,v))return null;
     const p=await doc.getPage(n),base=p.getViewport({scale:1}),viewport=p.getViewport({scale:2200/Math.max(base.width,base.height)});
     const c=document.createElement('canvas');c.width=viewport.width;c.height=viewport.height;
@@ -186,8 +211,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.7'))return false;
-  const cache=await caches.open('shiftdez-shell-2.7');
+  if(!names.includes('shiftdez-shell-2.8'))return false;
+  const cache=await caches.open('shiftdez-shell-2.8');
   const files=['./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

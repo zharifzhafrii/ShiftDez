@@ -86,10 +86,39 @@ function renderTab(content){
  }
  panel.innerHTML=content;
 }
+async function captcha28(){
+ const key=window.SHIFTDEZ_TURNSTILE;
+ if(!key)return {};
+ if(!navigator.onLine)throw Error('Reconnect to verify sign-in.');
+ const dialog=document.createElement('dialog');
+ dialog.className='mfa27';
+ dialog.innerHTML='<h2>Verify sign-in</h2><div class="challenge28"></div><button type="button" class="plain">Cancel</button>';
+ document.body.append(dialog);
+ let widget,timer;
+ try{
+  dialog.showModal();
+  return await new Promise((resolve,reject)=>{
+   const fail=()=>reject(Error('Verification incomplete. Please try again.'));
+   dialog.oncancel=fail;
+   dialog.querySelector('button').onclick=fail;
+   timer=setTimeout(fail,90000);
+   const render=()=>{
+    if(!dialog.isConnected)return;
+    try{widget=window.turnstile.render(dialog.querySelector('.challenge28'),{sitekey:key,size:'flexible',callback:captchaToken=>resolve({captchaToken}),'error-callback':fail,'expired-callback':fail})}catch{fail()}
+   };
+   if(window.turnstile)render();
+   else loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit').then(render,fail);
+  });
+ }finally{
+  clearTimeout(timer);
+  try{if(widget!==undefined)window.turnstile.remove(widget)}finally{dialog.remove()}
+ }
+}
+
 function loginView(){
  app.innerHTML='<main class="login"><div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez</strong></div><h1>Welcome</h1><p class="muted">Know your shift. Own your day.</p><div class="card"><form id="login"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><br><br><button class="primary">Sign in</button></form><p class="note" style="margin-top:16px">Contact your ShiftDez administrator for access.</p></div><p class="footer">Developed by MZZAD</p></main>';
  byId('login').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('button');if(Number(localStorage.getItem('sd27login'))>Date.now())return notify('Wait a minute before trying again.');
- btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value});if(error)throw error;localStorage.removeItem('sd27login');localStorage.removeItem('sd27fail');await initialize()}catch(error){
+ btn.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:byId('email').value,password:byId('password').value,options:await captcha28()});if(error)throw error;localStorage.removeItem('sd27login');localStorage.removeItem('sd27fail');await initialize()}catch(error){
  const count=Number(localStorage.getItem('sd27fail')||0)+1;localStorage.setItem('sd27fail',count);
  if(error.status===429||count>=5){localStorage.setItem('sd27login',Date.now()+60000);localStorage.removeItem('sd27fail');notify('Too many attempts. Try again later.')}
  else notify('Sign-in failed. Check credentials or your connection.');
@@ -159,10 +188,10 @@ function access(){
        const prior=(await result(db.auth.getSession())).session;
        if(prior?.user?.is_anonymous)state.session=prior;
        else try{
-       state.session=(await result(db.auth.signInAnonymously())).session;}catch(e){if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
+       state.session=(await result(db.auth.signInAnonymously({options:await captcha28()}))).session;}catch(e){if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
      }
      const response=await result(db.rpc('shiftdez_code',{pin:form.querySelector('input').value,rotate:false}));
-     if(response!=='ok')throw Error(response);
+     if(response?.startsWith('Temporarily unavailable'))return notify(response);if(response!=='ok')throw Error(response);
      await initialize();
    }catch(error){report(error)}
    finally{form.reset();form.querySelector('button').disabled=false}
@@ -184,7 +213,7 @@ async function loadVersions(){
  }
  if(state.admin&&!['admin','super_admin'].includes(actual))lockAdmin(false);
  if(!state.role){
- resetAdmin();clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
+ previewRun++;pageJobs.clear();resetAdmin();clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
  document.querySelector(".photoView")?.close();
  state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   state.versions=[]; state.profile=null; state.admin=false;
    access();
@@ -324,7 +353,7 @@ function monthGrid(){
 
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
- if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs').catch(()=>{});
+ if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
  const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+originals(v);
 }
 function teamView(){
@@ -443,7 +472,7 @@ function settings(){
  <p id="offlineReady" role="status"></p></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.7.1<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
@@ -559,7 +588,7 @@ async function extract(file,month){
  await checkFile(file,file.name,true);
  const count=daysIn(month+'-01');const name=file.name.toLowerCase();
  if(/\.(xlsx|xls|csv)$/.test(name)){
-   if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+   if(!window.XLSX)await loadScript('./xlsx.full.min.js');
    const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellHTML:false,cellFormula:false,bookVBA:false});let lastError;
    for(const sheetName of book.SheetNames){
      const sheet=book.Sheets[sheetName];
@@ -717,7 +746,7 @@ async function enterAdmin(){
  const x=await control('unlock');
  if(!x.open)throw Error('Admin verification required.');
  state.role=x.role;security.generation++;security.locked=false;security.until=Date.now()+600000;security.lastTouch=Date.now();security.page='menu';
- if(!await refresh()||security.locked)return;
+ if(!await refresh()||security.locked){notify('Admin unavailable. Contact your Super Admin.');return}
  state.profile=readProfile();state.admin=true;adminView();
 }
 function loginAgain27(){
@@ -729,6 +758,33 @@ async function fresh27(title){
  if(!await authenticate27(title,'sensitive'))return false;
  return state.admin&&!security.locked&&adminOnline()&&Date.now()<security.until;
 }
+async function showGuard28(box){
+ const panel=document.createElement('section');
+ panel.className='card';
+ panel.textContent='Checking team access…';
+ box.prepend(panel);
+ const call=action=>result(db.rpc('guard28',{action}));
+ try{
+  const status=await call('status');
+  if(!panel.isConnected||security.locked)return;
+  const closed=status.closed===true;
+  panel.innerHTML='<h2>'+(closed?'Emergency lockdown active':'Team access open')+'</h2><p class="note">Incorrect team codes this window · '+Number(status.failed)+'<br>Roster records · '+(Number(status.bytes)/1048576).toFixed(2)+' MB (excludes files)</p>'+
+   (status.failed>=15?'<p role="alert">Repeated code failures. Review Activity Log.</p>':'')+
+   '<p class="note">Lockdown stops new roster requests for users and admins, and pauses publishing. Super Admin retains recovery access. Offline copies may remain for up to seven days.</p>'+
+   (closed?'<p class="note">Change the Team Access Code before reopening if it was shared.</p>'+button('resume28','Restore Team Access','primary'):
+    button('reset28','Require Team Code Again','list-button')+button('lock28','Emergency Lockdown','list-button'));
+  for(const action of ['lock','resume','reset']){
+   bind(action+'28',async()=>{
+    const message={lock:'Pause team access and publishing now?',resume:'Restore team access and publishing?',reset:'Require all code users to enter the team code again at the next online check? The code will stay the same.'}[action];
+    if(!confirm(message)||!await fresh27('Confirm security change')||!panel.isConnected)return;
+    panel.inert=true;
+    try{await call(action);adminView();notify('Team access updated')}
+    finally{panel.inert=false}
+   });
+  }
+ }catch{panel.textContent='Security status unavailable. Check your connection and v2.8 SQL installation.'}
+}
+
 function adminView(){
  if(!admin()||!state.admin||!adminOnline()||security.locked||Date.now()>=security.until){lockAdmin();return}
  const owner=state.role==='super_admin',page=security.page;
@@ -745,6 +801,7 @@ function adminView(){
   for(const [id] of actions)bind('tool'+id,()=>{security.page=id;adminView()});
  }else if(page==='security'){
   box.innerHTML='<section class="card"><h2>Authenticator</h2><p class="note">Keep a second authenticator on a separate trusted device. Locking clears unpublished drafts.</p>'+button('backup27','Add Backup Authenticator','primary')+'</section>';
+  if(owner)showGuard28(box);
   bind('backup27',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});
  }else if(page==='manage'){
   const items=latestOnly().sort((a,b)=>b.month.localeCompare(a.month));
@@ -807,7 +864,8 @@ function adminForm(){
  bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
  bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';b.closest('.card').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);const rows=await extract(state.importFile,state.importMonth);if(!b.isConnected||security.locked)return;state.importRows=rows;confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{if(b.closest('.card'))b.closest('.card').inert=false;b.disabled=false;b.textContent='Read file'}});
  bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const role=byId('memberRole').value;if(!await fresh27((role==='remove'?'Remove access for ':'Grant admin to ')+email+'?'))return;const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:role});if(error)throw error;notify('Access updated')});
- bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
+ bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(rows.length>500||new Blob([JSON.stringify(rows)]).size>950000)throw Error("Roster is too large.");if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
+  if(!await result(db.rpc('writable28')))throw Error('Publishing paused. Check Security Settings.');
   if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked)throw Error('Admin session locked');}
   const previous=latest(state.importMonth+'-01',state.importTeam);
   const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
@@ -975,10 +1033,10 @@ async function paintRoster(box,data,path){
  await checkFile(data,path);
  const sheet=setupDocZoom(box);
  if(/\.pdf$/i.test(path)){
- const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
- lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+ const lib=await import('./pdf.min.mjs');
+ lib.GlobalWorkerOptions.workerSrc='./pdf.worker.min.mjs';
  const pdf=await lib.getDocument({data:await data.arrayBuffer(),isEvalSupported:false,enableXfa:false,maxImageSize:32000000}).promise;
- try{for(let i=1;i<=pdf.numPages&&box.isConnected;i++){
+ try{if(pdf.numPages>30)throw Error("Select a PDF of up to 30 pages.");for(let i=1;i<=pdf.numPages&&box.isConnected;i++){
  const page=await pdf.getPage(i),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(base.width,base.height)});
  const c=document.createElement('canvas');c.width=viewport.width;c.height=viewport.height;c.style.width='100%';c.setAttribute('aria-label','Original page '+i);sheet.append(c);
  await page.render({canvasContext:c.getContext('2d'),viewport}).promise;

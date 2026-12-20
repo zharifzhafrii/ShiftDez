@@ -1,0 +1,7 @@
+Supabase JS 2.120.1 (MIT), see Supabase-LICENSE.txt
+https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1
+PDF.js 4.10.38, Mozilla Foundation (Apache 2.0), see Apache-LICENSE.txt
+https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/
+SheetJS CE 0.20.3, SheetJS LLC (Apache 2.0), see Apache-LICENSE.txt
+https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
+Unmodified browser distributions.

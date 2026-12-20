@@ -382,7 +382,7 @@ const noticeCopy={
 const rights={
  ms:['Hak Harta Intelek','ShiftDez merupakan hasil cetusan idea, reka bentuk dan pembangunan secara bebas oleh Mas Zharif Zhafri Aziz Desa (MZZAD).','Hak cipta terpelihara bagi karya asal yang layak dilindungi, termasuk reka bentuk visual, identiti aplikasi dan kod sumber. Penggunaan, penyalinan, pengubahsuaian atau pengedaran tanpa kebenaran dilarang kecuali sebagaimana yang dibenarkan undang-undang.','Hak terhadap jadual dan dokumen asal kekal milik pemilik masing-masing.'],
  en:['Intellectual Property','ShiftDez was independently conceptualised, designed and developed by Mas Zharif Zhafri Aziz Desa (MZZAD).','Copyright is reserved in eligible original works, including visual design, app identity and source code. Unauthorised use, copying, modification or distribution is prohibited except as permitted by law.','Rights to original rosters and documents remain with their respective owners.']};
-function privacyPanel(){return button('readNotice','Privacy & Usage Notice  ›','list-button')}
+function privacyPanel(){return button('readNotice','Privacy & Usage Notice','accessNotice')}
 function showNotice(done,review=false,lang=localStorage.getItem('sd.lang')==='ms'?'ms':'en'){
  const t=noticeCopy[lang];
  let number=0;
@@ -443,7 +443,7 @@ function settings(){
  <p id="offlineReady" role="status"></p></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.7<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.7.1<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();

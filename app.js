@@ -60,10 +60,16 @@ function staffDay(row,team,date){
  return {...actual,detail:'Digital Editorial · '+actual.detail,transferred:true};
 }
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
+const navPaths282=[
+  "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
+  "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18M8 14h1m5 0h1M8 17h1",
+  "M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6",
+  "M10 2h4l.5 2.4 1.8.8 2.1-1.3 2.8 2.8-1.3 2.1.7 1.7 2.4.5v3l-2.4.5-.7 1.7 1.3 2.1-2.8 2.8-2.1-1.3-1.8.8L14 23h-4l-.5-2.4-1.8-.8-2.1 1.3-2.8-2.8 1.3-2.1-.7-1.7L1 14v-3l2.4-.5.7-1.7-1.3-2.1 2.8-2.8 2.1 1.3 1.8-.8ZM15.5 12.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z"
+];
 function renderTab(content){
  let panel=byId('tabContent');
  if(!panel){
-  app.innerHTML='<main><header class="brand"><img width="39" height="39" src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small id="profileLabel"></small></header><div id="tabContent"></div></main><nav class="nav" aria-label="Main">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button type="button" data-tab="'+n+'"><span aria-hidden="true">'+['⌂','▦','◎','⚙'][i]+'</span>'+n+'</button>').join('')+'</nav>';
+  app.innerHTML='<main><header class="brand"><img width="39" height="39" src="icon-192.png" alt=""><strong>ShiftDez</strong><span class="spacer"></span><small id="profileLabel"></small></header><div id="tabContent"></div></main><nav class="nav" aria-label="Main">'+['Home','Roster','Team','Settings'].map((n,i)=>'<button type="button" data-tab="'+n+'"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="'+navPaths282[i]+'"/></svg></span>'+n+'</button>').join('')+'</nav>';
   panel=byId('tabContent');
   for(const b of app.querySelectorAll('.nav [data-tab]')){
    b.onclick=()=>{
@@ -71,7 +77,7 @@ function renderTab(content){
     if(next===state.tab)return;
     if(state.tab==='Home')state.date=malaysiaToday();
     state.tab=next;render();
-    if(window.scrollY)window.scrollTo(0,0);
+    if(scrollRoot282().scrollTop)scrollRoot282().scrollTo(0,0);
    };
   }
  }
@@ -291,6 +297,7 @@ async function loadVersions(){
  }
  if(state.admin&&!['admin','super_admin'].includes(actual))lockAdmin(false);
  if(!state.role){
+ localStorage.removeItem('shiftly.profile.'+uid);
  previewRun++;pageJobs.clear();resetAdmin();clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
  document.querySelector(".photoView")?.close();
  state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   state.versions=[]; state.profile=null; state.admin=false;
@@ -497,9 +504,9 @@ function showNotice(done,review=false,lang=localStorage.getItem('sd.lang')==='ms
  const body=[...t.slice(1,19),...rights[lang],t[19]].map((line,i)=>[1,4,8,12,15,19,23].includes(i+1)?'<h2>'+(++number)+'. '+esc(line)+'</h2>':Array.isArray(line)?'<ul>'+line.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(line)+'</p>').join('');
  const back=button('noticeBack',t[22],'plain');
  app.innerHTML='<main class="notice" lang="'+lang+'"><div class="languages">'+(review?back:'')+['en','ms'].map(l=>'<button aria-pressed="'+(lang===l)+'" id="lang'+l+'">'+(l==='en'?'ENG':'BM')+'</button>').join('')+'</div>'+brand+'<p class="tag">Know your shift. Own your day.</p><h1>'+esc(t[0])+'</h1>'+body+(review?'<p>'+esc(t[20])+'</p>'+button('returnNotice',t[22],'primary'):'<label class="tick27"><input type="checkbox" id="ack">'+esc(t[20])+'</label><button disabled class="primary" id="agree">'+esc(t[21])+'</button>')+'<p class="footer">Developed by MZZAD</p></main>';
- window.scrollTo(0,0);
+ scrollRoot282().scrollTo(0,0);
  for(const l of ['en','ms'])bind('lang'+l,()=>{if(lang!==l){localStorage.setItem('sd.lang',l);showNotice(done,review,l)}});
- const finish=()=>{window.scrollTo(0,0);done()};
+ const finish=()=>{scrollRoot282().scrollTo(0,0);done()};
  if(review){bind('noticeBack',finish);bind('returnNotice',finish);return}
  const ack=byId('ack'),agree=byId('agree');
  ack.onchange=()=>agree.disabled=!ack.checked;
@@ -550,7 +557,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.1<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.2<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
@@ -587,8 +594,8 @@ function render(){
  bind('appearance',()=>{document.body.classList.toggle('light');applyTheme281();localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
  bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
  bind('admin',enterAdmin);bind('signout',logout);
- bind('openArchive',()=>{state.tab='Archive';render();window.scrollTo(0,0)});
- bind('archiveBack',()=>{state.tab='Settings';render();window.scrollTo(0,0)});
+ bind('openArchive',()=>{state.tab='Archive';render();scrollRoot282().scrollTo(0,0)});
+ bind('archiveBack',()=>{state.tab='Settings';render();scrollRoot282().scrollTo(0,0)});
  document.querySelectorAll("[data-original]").forEach(b=>b.onclick=()=>{const v=state.versions.find(r=>r.id===b.dataset.original);if(v)showRoster(v)});
 }
 function loadScript(url){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=url;script.onload=resolve;script.onerror=()=>reject(new Error('Could not load import engine. Check internet connection.'));document.head.append(script)})}
@@ -713,7 +720,7 @@ function resetAdmin(){
  document.querySelector('.photoView')?.close();
  state.admin=false;wipeDraft();
 }
-function lockAdmin(remote=true,show=true){
+function lockAdmin(remote=true,show=state.admin){
  resetAdmin();
  if(remote&&adminOnline())control('lock').catch(()=>notify('Locked locally. Server access expires after inactivity.'));
  if(show&&admin()){
@@ -811,7 +818,21 @@ async function authenticate27(title,mode='verify'){
 }
 async function enterAdmin(fromLogin=false){
  if(!adminOnline())return notify('Go online to open Admin Access.');
+ const generation=security.generation;
+ const uid=state.session?.user?.id;
+ const current=()=>generation===security.generation&&adminOnline()&&uid&&uid===deviceUser()&&state.session?.user?.id===uid;
  const info=await adminStatus();
+ if(!current())return;
+ if(fromLogin!==true&&!security.locked&&info?.open===true&&
+    ['admin','super_admin'].includes(info.role)&&info.role===state.role&&Date.now()<security.until){
+  const verified=await control('touch');
+  if(!current())return;
+  if(verified.open===true&&verified.role===state.role&&Date.now()<security.until){
+   security.lastTouch=Date.now();security.until=security.lastTouch+600000;
+   security.page='menu';state.admin=true;adminView();return;
+  }
+  resetAdmin();return notify('Session changed. Verify again.');
+ }
  if(!info||!['admin','super_admin'].includes(info.role))throw Error('Admin access unavailable.');
  if(!await authenticate27('Verify Admin Access')){
   if(!document.querySelector('nav'))loginAgain27();
@@ -821,10 +842,12 @@ async function enterAdmin(fromLogin=false){
   welcome('<h1>Authenticator verified</h1><p>Step 1 complete. Install the v2.7 SQL in the project, then reopen ShiftDez. Admin tools stay locked until setup is complete.</p>'+button('prepBackup','Add Backup Authenticator','list-button')+button('restart27','Check setup','primary')+button('leave27','Sign Out','plain'));
   bind('prepBackup',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});bind('restart27',()=>location.reload());bind('leave27',logout);return;
  }
+ if(!current())return;
  const x=await control('unlock');
- if(!x.open)throw Error('Admin verification required.');
+ if(!current())return;
+ if(!x.open||x.role!==info.role)throw Error('Admin verification required.');
  state.role=x.role;security.generation++;security.locked=false;security.until=Date.now()+600000;security.lastTouch=Date.now();security.page='menu';
- if(!await refresh()||security.locked){notify('Admin unavailable. Contact your Super Admin.');return}
+ if(!await refresh()||security.locked||x.role!==state.role){resetAdmin();notify('Admin unavailable. Contact your Super Admin.');return}
  if(fromLogin!==true){state.admin=true;adminView();return}
  const user=state.session.user;
  let assigned=null;
@@ -837,7 +860,7 @@ async function enterAdmin(fromLogin=false){
  state.profile=assigned||previous;
  if(assigned&&previous?.name===assigned.name&&previous.team===assigned.team)state.profile.alias=previous.alias;
  state.tab='Home';state.date=malaysiaToday();
- lockAdmin(true,false);
+ state.admin=false;wipeDraft();
  let warning='';
  if(state.profile){
   state.team=state.profile.team;
@@ -871,7 +894,7 @@ async function showGuard28(box){
   if(!panel.isConnected||security.locked)return;
   const closed=status.closed===true;
   panel.innerHTML='<h2>'+(closed?'Emergency lockdown active':'Team access open')+'</h2><p class="note">Incorrect team codes this window · '+Number(status.failed)+'<br>Roster records · '+(Number(status.bytes)/1048576).toFixed(2)+' MB (excludes files)</p>'+
-   (status.failed>=15?'<p role="alert">Repeated code failures. Review Activity Log.</p>':'')+
+   (status.failed>=15?'<p role="alert">Repeated incorrect codes. Check Activity Log and Session Management. If the code was shared, change it under Team Access Code.</p>':'')+
    '<p class="note">Lockdown stops new roster requests for users and admins, and pauses publishing. Super Admin retains recovery access. Offline copies may remain for up to seven days.</p>'+
    (closed?'<p class="note">Change the Team Access Code before reopening if it was shared.</p>'+button('resume28','Restore Team Access','primary'):
     button('reset28','Require Team Code Again','list-button')+button('lock28','Emergency Lockdown','list-button'));
@@ -896,7 +919,7 @@ function adminView(){
  const title=actions.find(a=>a[0]===page)?.[1]||'Admin Access';
  app.innerHTML='<main class="admin27"><div class="controls">'+button('adminBack','‹ Back')+'<small>'+(owner?'Super Admin':'Admin')+'</small></div><h1>'+title+'</h1><div id="tools27"></div>'+button('lock27','Lock Admin Access','plain')+'</main>';
  const box=byId('tools27');
- bind('adminBack',()=>{if(page==='menu'){lockAdmin(true,false);state.tab='Settings';render()}else{security.page='menu';adminView()}});
+ bind('adminBack',()=>{if(page==='menu'){state.admin=false;wipeDraft();state.tab='Settings';render()}else{security.page='menu';adminView()}});
  bind('lock27',()=>lockAdmin());
  if(page==='menu'){
   box.innerHTML='<p class="note">MFA verified · Locks after 10 minutes of inactivity</p>'+actions.map(([id,t])=>button('tool'+id,t+'  ›','list-button')).join('');
@@ -992,10 +1015,11 @@ function adminForm(){
  });
  bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(rows.length>500||new Blob([JSON.stringify(rows)]).size>950000)throw Error("Roster is too large.");if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
   if(!await result(db.rpc('writable28')))throw Error('Publishing paused. Check Security Settings.');
-  if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked)throw Error('Admin session locked');}
+  if(!state.admin||security.locked||Date.now()>=security.until||!b.isConnected)throw Error('Admin session locked');
+  if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120);const upload=await db.storage.from('shiftly-originals').upload(path,file,{contentType:({pdf:'application/pdf',jpeg:'image/jpeg',jpg:'image/jpeg',png:'image/png'})[path.split('.').pop().toLowerCase()],upsert:false});if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked||!state.admin||Date.now()>=security.until)throw Error('Admin session locked');}
   const previous=latest(state.importMonth+'-01',state.importTeam);
-  const result=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
-  if(result.error){if(path)await db.storage.from('shiftly-originals').remove([path]);throw result.error}
+  const inserted=await db.from('rosters').insert({month:state.importMonth+'-01',team:state.importTeam,full_team:true,rows,original_path:path||previous?.original_path||null,original_name:state.official?.name||previous?.original_name||null});
+  if(inserted.error){if(path)await db.storage.from('shiftly-originals').remove([path]);throw inserted.error}
   confirmDraft=false;state.importRows=[];state.official=null;state.importFile=null;await refreshing;await refresh();notify('Roster published');if(state.admin)adminView();
  }finally{if(b.closest('.card'))b.closest('.card').inert=false;b.disabled=false}});
 }
@@ -1021,7 +1045,24 @@ function installOwnerControls(){
 }
 let updating=false;
 async function sync(){
- if(offline){if(navigator.onLine&&!document.hidden&&db&&state.role){try{await result(db.rpc('shiftly_role'));location.reload()}catch{}}return}
+ if(offline){
+  if(!navigator.onLine||document.hidden||!state.role||closing||updating)return;
+  if(!db)return location.reload();
+  updating=true;
+  const uid=deviceUser();
+  try{
+   const role=await result(db.rpc('shiftly_role'));
+   if(closing||!offline||uid!==deviceUser())return;
+   if(role===null){
+    previewRun++;pageJobs.clear();stopOffline('session');
+    localStorage.removeItem('shiftly.profile.'+uid);
+    await shelf.clear();
+   }
+   location.reload();
+  }catch{/* Temporary connection failure: retain the original expiry. */}
+  finally{updating=false}
+  return;
+ }
  if(updating||state.admin||!state.role||!document.querySelector('nav')||document.hidden)return;
  updating=true;
  try{
@@ -1037,7 +1078,38 @@ function applyTheme281(){
  document.documentElement.classList.toggle('light281',light);
  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',light?'#f4f6f3':'#10141c');
 }
+function scrollRoot282(){
+ return document.documentElement.dataset.turn ? app : document.scrollingElement || document.documentElement;
+}
+function point282(x,y,r){
+ const t=document.documentElement.dataset.turn;
+ return t==='left'?[r.bottom-y,x-r.left]:t==='right'?[y-r.top,r.right-x]:[x-r.left,y-r.top];
+}
+function portrait282(){
+ const s=window.screen, o=s?.orientation;
+ if(!s || !(navigator.maxTouchPoints || window.matchMedia?.('(pointer:coarse)').matches))return;
+ function update(){
+  const root=document.documentElement;
+  const angle=window.orientation ?? o?.angle;
+  const wide=window.innerWidth>window.innerHeight;
+  const sideways=angle===90 || angle===-90 || angle===270;
+  const phone=Math.min(s.width,s.height)<=600;
+  const fallback=angle==null && !o?.type?.startsWith('portrait') && !document.activeElement?.matches('input,textarea,[contenteditable]');
+  const next=phone && wide && (sideways || fallback || o?.type?.startsWith('landscape')) ?
+    (angle===-90 || angle===270 || (angle==null && o?.type==='landscape-secondary')?'right':'left'):'';
+  if((root.dataset.turn||'')===next)return;
+  const y=scrollRoot282().scrollTop;
+  if(next)root.dataset.turn=next;
+  else delete root.dataset.turn;
+  scrollRoot282().scrollTop=y;
+ }
+ for(const name of ['orientationchange','resize','pageshow'])window.addEventListener(name,update);
+ o?.addEventListener?.('change',update);
+ update();
+}
+
 function start(){
+ portrait282();
  watchAdmin();
  if(window.top!==window.self){app.textContent='Open ShiftDez directly in your browser.';return}
  if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');applyTheme281();
@@ -1123,13 +1195,13 @@ function setupDocZoom(box){
   if(!pinch||e.touches.length!==2)return;
   e.preventDefault();
   const [a,b]=e.touches,r=pane.getBoundingClientRect();
-  zoom(pinch.scale*span(a,b)/pinch.start,(a.clientX+b.clientX)/2-r.left,(a.clientY+b.clientY)/2-r.top);
+  zoom(pinch.scale*span(a,b)/pinch.start,...point282((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,r));
  },{passive:false});
  pane.ontouchend=pane.ontouchcancel=()=>{pinch=null};
  pane.addEventListener('wheel',e=>{
   if(!e.ctrlKey&&!e.metaKey)return;
   e.preventDefault();const r=pane.getBoundingClientRect();
-  zoom(scale*Math.exp(-e.deltaY/300),e.clientX-r.left,e.clientY-r.top);
+  zoom(scale*Math.exp(-e.deltaY/300),...point282(e.clientX,e.clientY,r));
  },{passive:false});
  return sheet;
 }
@@ -1146,9 +1218,9 @@ async function showRoster(v,file){
  dialog.innerHTML='<header><span></span><button type="button" autofocus>Close</button></header><div class="stage" aria-live="polite">Loading original…</div>';
  const stage=dialog.querySelector('.stage');
  dialog.querySelector('span').textContent=v.team+' · '+new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
- const y=window.scrollY;
+ const y=scrollRoot282().scrollTop;
  dialog.querySelector('button').onclick=()=>dialog.close();
- dialog.onclose=()=>{dialog.remove();window.scrollTo(0,y)};
+ dialog.onclose=()=>{dialog.remove();scrollRoot282().scrollTo(0,y)};
  document.body.append(dialog);
  dialog.showModal();
  try{

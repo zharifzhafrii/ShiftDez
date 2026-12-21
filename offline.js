@@ -246,7 +246,7 @@ async function drawOriginal(box,v){
 function attachOffline(){
  navigator.serviceWorker?.addEventListener("controllerchange",offlineReadiness);
  window.addEventListener('offline',()=>{document.querySelector('.photoView')?.close();if(state.role&&!offline){if(state.admin){state.admin=false;notify('Offline. Admin tools paused.')}openOffline()}});
- window.addEventListener('online',()=>{if(offline||!db)location.reload();else sync()});
+ window.addEventListener('online',()=>{if(!db||!state.role)location.reload();else sync()});
  window.addEventListener('storage',e=>{if(e.key===authKey&&state.session&&deviceUser()!==state.session.user.id)location.reload()});
  window.addEventListener('pageshow',()=>{if(lastSync)enforceExpiry()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lastSync)enforceExpiry()});
@@ -263,8 +263,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.8.1'))return false;
-  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.8.1');
+  if(!names.includes('shiftdez-shell-2.8.2-p2'))return false;
+  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.8.2-p2');
   const files=['./supabase-2.120.1.js','./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

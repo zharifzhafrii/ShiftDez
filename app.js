@@ -18,7 +18,7 @@ function malaysiaToday(now = new Date()) {
 }
 const state = {session:null,role:null,versions:[],profile:null,tab:'Home',date:malaysiaToday(),team:'Reporters',query:'',admin:false,importRows:[],importFile:null,importMonth:malaysiaToday().slice(0,7),importTeam:'Reporters'};
 let confirmDraft = false, notificationTimer;
-function notify(message){const t=document.getElementById('toast');t.textContent=message;t.style.display='block';clearTimeout(notificationTimer);notificationTimer=setTimeout(()=>t.style.display='none',4500)}
+function notify(message){const t=document.getElementById('toast');const nav=document.querySelector('#app .nav');t.style.bottom=nav?(nav.offsetHeight+14)+'px':'';t.textContent=message;t.style.display='block';clearTimeout(notificationTimer);notificationTimer=setTimeout(()=>t.style.display='none',4500)}
 function friendly(e){
  const m=e?.message||String(e);
  if(/admin session|authenticator code|owner verification/i.test(m))return 'Verify again with a new ShiftDez code.';
@@ -557,7 +557,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.2<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.3<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
@@ -592,7 +592,14 @@ function render(){
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});
  if(byId('teamDate'))byId('teamDate').onchange=e=>{if(e.target.value){state.date=e.target.value;render()}};
  bind('appearance',()=>{document.body.classList.toggle('light');applyTheme281();localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
- bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
+ bind('share',async()=>{
+  if(!navigator.share){await navigator.clipboard.writeText(location.href);notify('Link copied');return}
+  try{await navigator.share({title:'ShiftDez',url:location.href})}
+  catch(error){
+   if(error?.name==='AbortError'||/^Abort due to cancellation of share[.]?$/i.test(String(error?.message??error).trim()))return;
+   throw error;
+  }
+ });
  bind('admin',enterAdmin);bind('signout',logout);
  bind('openArchive',()=>{state.tab='Archive';render();scrollRoot282().scrollTo(0,0)});
  bind('archiveBack',()=>{state.tab='Settings';render();scrollRoot282().scrollTo(0,0)});

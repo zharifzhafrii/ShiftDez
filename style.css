@@ -40,12 +40,14 @@ html,body,#app{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 .docSheet>*{display:block;height:auto;margin:0 auto 3px}
 
 html:has(.photoView[open]){overflow:hidden}
-.photoView{position:fixed;inset:0;margin:0;width:100%;height:100%;height:var(--sd100dvh,100dvh);max-width:none;max-height:none;border:0;background:#0b1018;color:#f6f8fa;padding:var(--sdtop,env(safe-area-inset-top)) 0 var(--sdbottom,env(safe-area-inset-bottom));overscroll-behavior:none}
+.photoView{position:fixed;inset:0;margin:0;width:100%;height:100%;height:var(--sd100dvh,100dvh);max-width:none;max-height:none;border:0;background:var(--bg);color:var(--text);padding:var(--sdtop,env(safe-area-inset-top)) 0 var(--sdbottom,env(safe-area-inset-bottom));overscroll-behavior:none}
 .photoView[open],.photoView .stage{display:flex;flex-direction:column}
-.photoView::backdrop{background:#0b1018}
-.photoView header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid #303a47}
-.photoView button{background:#202a39;color:#f6f8fa;min-height:44px;width:auto;border:1px solid #394657;margin:0;padding:8px 15px;border-radius:16px}
-.photoView header button{color:#caf56c}
+.photoView::backdrop{background:#10141c}
+body.light .photoView::backdrop{background:#f4f6f3}
+.photoView header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.photoView button{background:var(--card);color:var(--text);min-height:44px;width:auto;border:1px solid var(--line);margin:0;padding:8px 15px;border-radius:16px}
+.photoView header button{color:var(--accent)}
+body.light .photoView header button{color:#385810}
 .photoView .stage{flex:1;min-height:0;justify-content:center;text-align:center}
 .photoView .docPane{flex:1;max-height:none;min-height:0;display:flex;overscroll-behavior:contain;border-radius:0}
 .photoView .docSheet{flex:none;margin:auto 0;user-select:none;-webkit-user-select:none}
@@ -187,7 +189,7 @@ body select{-webkit-touch-callout:default}
 
 /* Reserve separate tracks for the current tab and the safe-area navigation. */
 html:has(#tabContent[data-screen]:not([data-screen="Archive"])),
-body:has(#tabContent[data-screen]:not([data-screen="Archive"])){
+html:not([data-turn]) body:has(#tabContent[data-screen]:not([data-screen="Archive"])){
  overflow:hidden;overscroll-behavior:none;height:100%
 }
 #app:has(#tabContent[data-screen]:not([data-screen="Archive"])){

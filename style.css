@@ -100,7 +100,7 @@ main.login.accessCenter{margin:0 auto;min-height:var(--accessHeight,100dvh);disp
 .notice #ack{flex:none;width:22px;height:22px;margin:2px 0;accent-color:var(--accent)}
 
 #splash{box-sizing:border-box;padding-bottom:min(8vh,80px);padding-bottom:min(8dvh,80px)}
-.offlineNote{background:var(--card);border-left:3px solid #ffbf61;border-radius:10px;padding:12px 16px;font-weight:650;margin-bottom:18px}
+.offlineNote{background:var(--card);display:grid;grid-template-columns:18px 1fr;align-items:center;column-gap:8px;border-radius:10px;padding:12px 16px;font-weight:650;margin-bottom:18px}
 .offlineNote small{display:block;font-weight:400;margin-top:4px}
 
 .archiveBack{color:var(--muted);background:none;border:0;padding:12px 0;margin-bottom:6px}
@@ -171,3 +171,68 @@ main>header.brand img{display:block;flex:none}
 
 #app .accessCenter .accessNotice{display:block;background:transparent;border:0;box-shadow:none;color:var(--text);font-family:inherit;font-size:14px;font-weight:500;line-height:20px;text-align:center;min-height:44px;padding:12px 14px;margin:16px auto 0}
 #app .accessCenter .accessNotice+.footer{margin:0;color:var(--muted);font-size:12px;text-align:center}
+
+html.light281,html.light281 body{background:#f4f6f3;color:#152019;color-scheme:light}
+body,#app{min-height:100vh;min-height:100dvh;display:flow-root}
+main.login.offlineScreen281{margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 26px calc(24px + env(safe-area-inset-bottom))}
+.offlineScreen281 .brand{margin:0 0 28px}
+.offline281 h1{font-size:25px;margin:0 0 12px}
+.offline281 p{font-size:15px;line-height:1.5;color:var(--muted);margin:0 auto 24px;max-width:32ch;text-wrap:pretty}
+.offlineScreen281 .footer{margin:32px 0 0}
+
+/* Static display text, including notices, rosters and dialogs. */
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body input,body textarea,body [contenteditable="true"],body [contenteditable="true"] *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+body select{-webkit-touch-callout:default}
+
+/* Reserve separate tracks for the current tab and the safe-area navigation. */
+html:has(#tabContent[data-screen]:not([data-screen="Archive"])),
+body:has(#tabContent[data-screen]:not([data-screen="Archive"])){
+ overflow:hidden;overscroll-behavior:none;height:100%
+}
+#app:has(#tabContent[data-screen]:not([data-screen="Archive"])){
+ height:100vh;height:100dvh;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto
+}
+#app main:has(>#tabContent[data-screen]:not([data-screen="Archive"])){
+ width:100%;margin:0 auto;min-height:0;display:flex;flex-direction:column;
+ padding:calc(env(safe-area-inset-top) + 12px) clamp(12px,4vw,20px) 4px
+}
+#app main:has(>#tabContent[data-screen]:not([data-screen="Archive"]))+.nav{position:static}
+#app main:has(>#tabContent) header.brand{margin-bottom:14px;flex:none}
+#profileLabel{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tabContent[data-screen]:not([data-screen="Archive"]){flex:1;min-height:0;overflow:hidden;overscroll-behavior:none;overflow-wrap:anywhere}
+#tabContent[data-screen="Team"]:not([data-screen="Archive"]){overflow-y:auto;overscroll-behavior:contain}
+#pages281:not([hidden]){display:flex;align-items:center;justify-content:space-between;padding-block:4px}
+#pages281 button{padding:8px 14px;min-height:44px}
+#tabContent .offlineNote{padding:6px 10px;margin-bottom:8px;font-size:14px}
+#tabContent .offlineNote small{margin:0;font-size:12px}
+#tabContent .prefs details{margin:0;padding:0;border:0;min-height:0}
+#tabContent .prefs .srow{margin:0;min-height:54px;padding-block:5px}
+#tabContent .prefs #offlineReady{display:block;margin:2px 0 0;font-size:12px;font-weight:400;line-height:1.2}
+#tabContent .prefs .footer{margin:6px auto;line-height:1.3}
+#tabContent .prefs:has(details[open])>:not(h1,section:has(details)),#tabContent .prefs details[open]+button{display:none}
+#tabContent[data-screen="Roster"] .day{height:clamp(34px,5dvh,52px)}
+#tabContent.tight281 :is(h1,h2,p,.card,.prefs section){margin-block:0 7px}
+#tabContent.tight281 h1{font-size:24px}
+#tabContent.tight281 .card{padding-block:10px}
+#tabContent.tight281 .prefs .srow{min-height:46px;padding-block:3px}
+#tabContent.tight281 .prefs .footer br+br{display:none}
+#tabContent.tight281 .day{height:34px}
+#tabContent.tight281 .row{padding-block:6px}
+
+/* Keep the empty space around Sign Out inert. */
+#tabContent .prefs #signout{
+ display:block;width:fit-content;min-width:0;min-height:0;
+ margin:0 auto 8px;padding:0;line-height:1.5;touch-action:manipulation
+}
+
+/* Use non-clickable margins to preserve the space around login links. */
+#app .login #loginAdmin,
+#app .login #backCode{
+ display:block;width:fit-content;min-width:0;min-height:0;
+ margin:24px auto;padding:0;line-height:1.5;touch-action:manipulation
+}
+
+.offlineNote svg{color:#ff7373}
+body.light .offlineNote svg{color:#bd202b}
+.offlineNote small{grid-column:2}

@@ -6,15 +6,22 @@ const shelf=(()=>{
   if(!opening)opening=new Promise((resolve,reject)=>{
    const req=indexedDB.open('ShiftDez-'+location.pathname.replace(/index\.html$/,''),1);
    req.onupgradeneeded=()=>req.result.createObjectStore('local');
-   req.onerror=()=>reject(req.error);
-   req.onsuccess=()=>resolve(req.result);
+   req.onerror=()=>{opening=null;reject(req.error)};
+   req.onsuccess=()=>{
+    const db=req.result;
+    db.onclose=()=>{opening=null};
+    db.onversionchange=()=>{opening=null;db.close()};
+    resolve(db);
+   };
   });
   return opening;
  }
  async function run(fn,mode='readonly'){
   const base=await open();
   return new Promise((resolve,reject)=>{
-   const tx=base.transaction('local',mode),store=tx.objectStore('local');
+   let tx;
+   try{tx=base.transaction('local',mode)}catch(e){opening=null;reject(e);return}
+   const store=tx.objectStore('local');
    const request=fn(store);
    tx.oncomplete=()=>resolve(request?.result);
    tx.onabort=()=>reject(tx.error);
@@ -34,7 +41,7 @@ const shelf=(()=>{
   if(!id)return null;
   const x=await raw(k);
   if(!x)return null;
-  if(x.format!==28){await clear();return null}
+  if(x.format!==28)return null
   const key=await raw('key28');
   if(!key||id!==deviceUser())return null;
   if(k==='roster')return JSON.parse(new TextDecoder().decode(await unpack(key,x,aad(id,k))));
@@ -44,11 +51,11 @@ const shelf=(()=>{
  }
  async function save(snapshot){
   const id=snapshot.id;
-  const old=await get('roster').catch(()=>null);
+  const old=await get('roster').catch(e=>{if(['OperationError','DataError'].includes(e.name))return null;throw e});
   const keep=valid(old,id);
   const key=(keep&&await raw('key28'))||await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const saved=await pack(key,new TextEncoder().encode(JSON.stringify(snapshot)),aad(id,'roster'));
-  if(closing||deviceUser()!==id||!state.role)return;
+  if(closing||deviceUser()!==id||!state.role)throw Error('Session changed');
   const keys=new Set(snapshot.versions.map(v=>v.id));
   await run(s=>{
    if(!keep)s.clear();
@@ -76,10 +83,15 @@ const authKey='sb-'+new URL(window.SHIFTDEZ_CONFIG.url).hostname.split('.')[0]+'
 function deviceUser(){
  try{return JSON.parse(localStorage.getItem(authKey))?.user?.id}catch{return null}
 }
-function offlineNote(){
+function stamp281(time){
+ const date=new Date(time),timeZone='Asia/Kuala_Lumpur';
+ return date.toLocaleDateString('en-GB',{timeZone,day:'numeric',month:'short',year:'numeric'})+', '+date.toLocaleTimeString('en-US',{timeZone,hour:'numeric',minute:'2-digit'}).replace(/\s+/g,' ');
+}
+function offlineNote(screen){
  if(!offline)return '';
- const date=new Date(lastSync).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});
- return '<div class="offlineNote" role="status">Offline Mode<small>Last synced · '+esc(date)+' MYT</small></div>';
+ const icon='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l20 20M2 8a16 16 0 0 1 4-2.4M10 4.2A16 16 0 0 1 22 8M5 12a11 11 0 0 1 5-2.2M16 10.4q1.7.6 3 1.6M8.5 16a6 6 0 0 1 6-0.6"/><circle cx="12" cy="19.5" r="1.3" fill="currentColor" stroke="none"/></svg>';
+ const sync=screen==='Settings'?'':'<small>Last synced: '+esc(stamp281(lastSync))+'</small>';
+ return '<div class="offlineNote" role="status">'+icon+'<span>Offline Mode</span>'+sync+'</div>';
 }
 function latestOnly(){
  const active=new Map();
@@ -94,31 +106,71 @@ function enforceExpiry(){
  const remaining=lastSync+shelf.lifetime-Date.now();
  if(remaining<=0||remaining>shelf.lifetime||deviceUser()!==state.session?.user?.id){
   if(deviceUser()!==state.session?.user?.id){location.reload();return}
-  stopOffline();return;
+  stopOffline('expired');return;
  }
  expiryTimer=setTimeout(enforceExpiry,remaining+10);
 }
-function stopOffline(){
+let failure281='',readJob281;
+function stopOffline(reason){
  clearTimeout(expiryTimer);
  document.querySelector('.photoView')?.close();
- state.versions=[];state.role=null;state.profile=null;state.admin=false;state.importRows=[];state.official=null;state.importFile=null;
+ resetAdmin();
+ state.versions=[];state.role=null;state.profile=null;
  lastSync=0;offline=true;savedOffline=false;
- shelf.clear().catch(()=>{});
- welcome('<h2>Connect to continue</h2><p>Open ShiftDez online to verify access and sync your roster. Offline access lasts up to seven days.</p>'+button('retry','Try again','primary')+button('signout','Sign out','plain'));
- bind('retry',()=>location.reload());bind('signout',logout);
+ if(reason==='expired')shelf.clear().catch(()=>{});
+ const message={
+  expired:'Your seven-day offline access has expired. Reconnect to refresh your roster.',
+  session:'Open ShiftDez online on this device and sign in before using it offline.',
+  missing:'No saved roster found. Reconnect and select Refresh Roster in Settings.',
+  read:'Your saved roster could not be read. Try again or reconnect to refresh it.'
+ }[reason];
+ welcome('<section class="offline281"><h1>Roster unavailable</h1><p>'+message+'</p>'+button('retry','Try again','primary')+'</section>');
+ app.querySelector('main').classList.add('offlineScreen281');
+ bind('retry',()=>navigator.onLine?location.reload():openOffline());
+}
+async function verified281(id,stamp){
+ const data=await shelf.get('roster');
+ if(!shelf.valid(data,id)||data.time!==stamp||!data.versions?.length)throw Error('Readback failed');
 }
 async function cacheLatest(){
  const id=state.session?.user?.id;
  if(!id||closing||deviceUser()!==id)return;
  offline=false;const stamp=Date.now();
- try{await shelf.save({time:stamp,id,versions:latestOnly()});if(closing)return;lastSync=stamp;enforceExpiry();savedOffline=true}
- catch{savedOffline=false;await shelf.clear().catch(()=>{});notify('Could not save schedules offline. Check device storage.')}
+ const versions=latestOnly();
+ if(!versions.length){savedOffline=false;failure281='No published roster to save.';await shelf.clear().catch(()=>{});return}
+ for(let i=0;i<2;i++){
+  try{
+   await shelf.save({time:stamp,id,versions});
+   if(closing||offline||!state.role||deviceUser()!==id)return;
+   await verified281(id,stamp);
+   if(closing||offline||!state.role||deviceUser()!==id)return;
+   lastSync=stamp;enforceExpiry();savedOffline=true;failure281='';return;
+  }catch(e){
+   failure281=e.name==='QuotaExceededError'?'Device storage full. Free space and refresh.':'Offline save unavailable ('+e.name+'). Refresh while online.';
+   if(!i)await new Promise(r=>setTimeout(r,400));
+   if(closing||offline||!state.role||deviceUser()!==id)return;
+  }
+ }
+ savedOffline=false;notify(failure281);
 }
-async function openOffline(){
+function openOffline(){
+ if(!readJob281)readJob281=restore281().finally(()=>{readJob281=null});
+ return readJob281;
+}
+async function restore281(){
  if(closing)return;
  const id=deviceUser();
- const x=await shelf.get('roster').catch(()=>null);
- if(closing||!shelf.valid(x,id)||deviceUser()!==id)return stopOffline();
+ if(!id)return stopOffline('session');
+ let x,reason='missing';
+ for(const delay of [0,300,850]){
+  if(delay)await new Promise(r=>setTimeout(r,delay));
+  if(closing||deviceUser()!==id)return;
+  try{x=await shelf.get('roster');if(x)break}catch{reason='read'}
+ }
+ if(closing||deviceUser()!==id)return;
+ if(!x||x.id!==id||!x.versions?.length)return stopOffline(reason);
+ if(!shelf.valid(x,id))return stopOffline('expired');
+ resetAdmin();
  state.session={user:{id}};state.role='user';state.admin=false;state.versions=x.versions;
  state.profile=readProfile();
  offline=true;savedOffline=true;lastSync=x.time;enforceExpiry();
@@ -203,19 +255,19 @@ function attachOffline(){
 function offlineReadiness(){
  const panel=byId('offlineReady');
  if(!panel)return;
- if(!savedOffline){panel.textContent='Offline copy unavailable. Connect and refresh your roster.';return}
- const stamp=new Date(lastSync).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});
- panel.textContent='Last synced · '+stamp+' MYT';
+ if(!savedOffline){panel.textContent=failure281||'Offline copy unavailable. Connect and refresh your roster.';return}
+ const stamp=stamp281(lastSync);
+ panel.textContent='Last synced: '+stamp;
  const controller=navigator.serviceWorker?.controller;
  if(!controller||!window.caches){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.8'))return false;
-  const cache=await caches.open('shiftdez-shell-2.8');
-  const files=['./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
+  if(!names.includes('shiftdez-shell-2.8.1'))return false;
+  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.8.1');
+  const files=['./supabase-2.120.1.js','./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{
-  panel.textContent=(ready?'Offline ready':'Finish updating and reopen online')+' · Last synced '+stamp+' MYT';
+  panel.textContent=ready&&offline?'Last synced: '+stamp:(ready?'Offline ready':'Finish updating and reopen online')+' · Last synced: '+stamp;
  }).catch(()=>{panel.textContent+=' · Offline setup not verified.'});
 }

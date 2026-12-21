@@ -84,7 +84,54 @@ function renderTab(content){
   b.classList.toggle('active',on);
   if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
+ const reset=panel.dataset.screen!==state.tab||state.tab!=='Team';
+ panel.dataset.screen=state.tab;
  panel.innerHTML=content;
+ if(reset)panel.scrollTop=0;
+ fitTabs281(panel);
+}
+let observer281;
+function fitTabs281(panel){
+ if(typeof ResizeObserver==='undefined')return;
+ observer281?.disconnect();
+ byId('pages281')?.remove();
+ panel.classList.remove('tight281');
+ panel.onscroll=null;
+ if(!['Home','Roster','Settings'].includes(state.tab))return;
+ const pages=document.createElement('div');
+ pages.id='pages281';
+ pages.innerHTML='<button>‹ Previous</button><small></small><button>Next ›</button>';
+ pages.hidden=true;
+ panel.after(pages);
+ const [prev,label,next]=pages.children;
+ const step=()=>Math.max(1,panel.clientHeight-64);
+ const index=()=>Math.ceil(panel.scrollTop/step());
+ function update(){
+  const end=panel.scrollHeight-panel.clientHeight;
+  prev.disabled=panel.scrollTop<1;
+  next.disabled=panel.scrollTop>=end-1;
+  label.textContent=(1+index())+' / '+(1+Math.ceil(end/step()));
+ }
+ function move(delta){
+  panel.scrollTop=(index()+delta)*step();
+  update();
+ }
+ prev.onclick=()=>move(-1);next.onclick=()=>move(1);
+ panel.onscroll=update;
+ function measure(){
+  if(!panel.isConnected||!pages.isConnected)return;
+  const y=panel.scrollTop;
+  pages.hidden=true;
+  panel.classList.remove('tight281');
+  if(panel.scrollHeight>panel.clientHeight)panel.classList.add('tight281');
+  pages.hidden=panel.scrollHeight<=panel.clientHeight;
+  panel.scrollTop=y;
+  update();
+ }
+ observer281=new ResizeObserver(measure);
+ observer281.observe(panel.parentElement);
+ for(const child of panel.children)observer281.observe(child);
+ measure();
 }
 async function captcha28(){
  const key=window.SHIFTDEZ_TURNSTILE;
@@ -129,7 +176,7 @@ const brand='<div class="brand"><img src="icon-192.png" alt=""><strong>ShiftDez<
 const admin=()=>!offline&&['admin','super_admin'].includes(state.role);
 const keyName=name=>String(name||'').trim().replace(/\s+/g,' ').toUpperCase();
 const normal=name=>keyName(name).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-const displayName=()=>state.profile?.alias||normal(state.profile?.name);
+const displayName=()=>state.profile?.alias||normal(state.profile?.name)||(state.role==='super_admin'?'Mas Zharif':'');
 const profileKey=()=> 'shiftly.profile.'+state.session.user.id;
 function validName(name){
  const n=keyName(name);
@@ -165,6 +212,37 @@ async function result(request){
  const {data,error}=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Network timeout')),30000)})]).finally(()=>clearTimeout(timer));
  if(error)throw error;
  return data;
+}
+// Display preferences only. Roles and MFA come from the server.
+function adminPreference281(raw){
+ if(!teams.includes(raw?.team)||typeof raw.name!=='string'||!keyName(raw.name)||raw.name.length>180)return null;
+ return {team:raw.team,name:keyName(raw.name),alias:typeof raw.alias==='string'?raw.alias.trim().slice(0,50):''};
+}
+function initialAdmin281(user){
+ const saved=adminPreference281(user.user_metadata?.shiftdez_profile);
+ if(saved)return saved;
+ const local=adminPreference281(readProfile());
+ if(local)return local;
+ const label=state.role==='super_admin'?'Mas Zharif':user.user_metadata?.full_name;
+ if(typeof label!=='string'||!keyName(label))return null;
+ const matches=[];
+ for(const team of teams){
+  const rows=latest(monthKey(malaysiaToday()),team)?.rows||[];
+  for(const row of rows)if(keyName(row.name)===keyName(label))matches.push({team,name:row.name,alias:label});
+ }
+ return matches.length===1?adminPreference281(matches[0]):null;
+}
+async function saveProfile281(){
+ const user=state.session.user,profile=state.profile;
+ localStorage.setItem(profileKey(),JSON.stringify(profile));
+ if(!admin()||user.is_anonymous||!profile)return 'Profile saved on this device';
+ try{
+  if(deviceUser()!==user.id||closing)throw Error();
+  const data=await result(db.auth.updateUser({data:{shiftdez_profile:adminPreference281(profile)}}));
+  if(data.user.id!==user.id||!adminPreference281(data.user.user_metadata?.shiftdez_profile))throw Error();
+  if(state.session?.user.id===user.id)state.session.user=data.user;
+  return 'Profile saved to your account';
+ }catch{return 'Saved on this device only. Reconnect and save again before signing out.'}
 }
 function readProfile(){try{return JSON.parse(localStorage.getItem(profileKey())||'null')}catch{return null}}
 function welcome(content){
@@ -253,7 +331,7 @@ async function initialize(){
   const member=await result(db.from('members').select('role').eq('user_id',state.session.user.id).maybeSingle());
   if(['admin','super_admin'].includes(member?.role)){
    loginAgain27();
-   try{await enterAdmin()}catch(e){report(e)}
+   try{await enterAdmin(true)}catch(e){report(e)}
    return;
   }
  }
@@ -294,11 +372,12 @@ function chooseName(team){
  list.forEach((name,i)=>bind('person'+i,()=>{
    welcome(`<h1>Confirm Profile</h1><div class="card"><h2>${esc(normal(name))}</h2>${team}</div>${button('change','Change selection','plain')}${button('continue','Continue','primary')}`);
    bind('change',()=>chooseName(team));
-   bind('continue',()=>{
+   bind('continue',async()=>{
+     byId('continue').disabled=true;
      state.profile={name,team};
      state.team=team;
-     localStorage.setItem(profileKey(),JSON.stringify(state.profile));
-     state.tab='Home';render();
+     const message=await saveProfile281();
+     if(closing)return;state.tab='Home';render();if(admin())notify(message);
    });
  }));
 }
@@ -337,7 +416,7 @@ function home(){
    if(kind==='off'){next=short(day);break}
  }
  return `<p class="muted">${fmt(today)}</p><h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
- ${state.profile?`<section class="hero card"><small>Today</small><strong>${esc(s.label)}</strong>${esc(s.detail)}</section>
+ ${state.profile?`<section class="hero card"><small>Today</small><strong>${esc(s.label)}</strong>${s.detail===s.label?'':esc(s.detail)}</section>
  <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc((t.label==='On Duty'||t.detail===codes.BOD)?t.detail:t.label)}</strong></div>
  <div class="card"><small>Next off day</small><strong>${next}</strong></div></div>`:button('choose','Choose your profile','primary')}
  <h2>Today’s Team</h2>${teamSummary(today)}`;
@@ -378,7 +457,7 @@ const noticeCopy={
  ['Access your camera or microphone.','Track your GPS location.','Access your contacts or private messages.','Automatically access your photo gallery or personal files.','Remotely control your device.','Display advertisements or use analytics trackers.','Collect personal information for commercial purposes.'],
  'Installing ShiftDez does not grant the developer or administrators remote control of your device.',
  'Data & confidentiality',
- "No email or registration is needed for team access. This device saves your profile and preferences.",
+ "No email or registration is needed for team access. This device saves your profile and preferences. Admin accounts also save the selected team, roster name and display name.",
  "We process access details, rosters and original files. Providers may keep technical logs. We record admin actions and session details for security. This device automatically saves current previews and schedules for up to seven days after sync. Access changes apply on reconnection. Sign out to clear local copies.",
  "Keep the code and rosters confidential. Share only with authorised colleagues.",
  'Security & responsibility',
@@ -396,7 +475,7 @@ const noticeCopy={
  ['Mengakses kamera atau mikrofon.','Menjejaki lokasi GPS.','Mengakses senarai kenalan atau mesej peribadi.','Mengakses galeri gambar atau fail peribadi secara automatik.','Mengawal peranti dari jarak jauh.','Memaparkan iklan atau menggunakan penjejak analitik.','Mengumpul maklumat peribadi bagi tujuan komersial.'],
  'Pemasangan ShiftDez tidak memberikan pembangun atau pentadbir aplikasi kuasa untuk mengawal peranti anda dari jarak jauh.',
  'Data & kerahsiaan',
- "Akses pasukan tidak memerlukan pendaftaran atau e-mel. Profil dan tetapan disimpan pada peranti anda.",
+ "Akses pasukan tidak memerlukan pendaftaran atau e-mel. Profil dan tetapan disimpan pada peranti anda. Bagi pentadbir, pasukan, nama dalam roster dan nama paparan turut disimpan dalam akaun.",
  "Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Tindakan dan sesi pentadbir direkodkan untuk keselamatan. Peranti menyimpan jadual dan pratonton semasa secara automatik sehingga tujuh hari selepas penyelarasan. Perubahan akses berkuat kuasa apabila kembali dalam talian. Log keluar untuk memadam salinan setempat.",
  "Rahsiakan kod akses dan jadual. Kongsi hanya dengan rakan yang dibenarkan.",
  'Keselamatan & tanggungjawab',
@@ -468,24 +547,23 @@ function settings(){
  ${button('choose','Choose Your Team','list-button')}
  ${state.profile?button('saveName','Save','primary'):''}</div></details>
  ${row('appearance','Switch Appearance')}</section><section>
- ${row('openArchive','Roster Archive',true)}${row('refresh','Refresh Roster')}
- <p id="offlineReady" role="status"></p></section><section>
+ ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8<br>Know your shift. Own your day.<br><br>Developed by MZZAD<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.1<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
  const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
- renderTab(offlineNote()+views[state.tab]());
+ renderTab(offlineNote(state.tab)+views[state.tab]());
  offlineReadiness();
  bind('installApp',async()=>{if(!installEvent){byId('installHelp').hidden=false;return}const ev=installEvent;installEvent=null;await ev.prompt()});
  bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
  bind('readNotice',()=>showNotice(render,true));
  bind('choose',profileView);
- bind('saveName',()=>{
+ bind('saveName',async()=>{
    state.profile.alias=byId('display').value.trim();
-   localStorage.setItem(profileKey(),JSON.stringify(state.profile));render();notify('Profile saved on this device');
+   const message=await saveProfile281();if(!closing){render();notify(message)}
  });
  teams.forEach((team,i)=>bind('show'+i,()=>{
    if(state.tab==='Home')state.date=malaysiaToday();
@@ -506,7 +584,7 @@ function render(){
  bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});
  if(byId('teamDate'))byId('teamDate').onchange=e=>{if(e.target.value){state.date=e.target.value;render()}};
- bind('appearance',()=>{document.body.classList.toggle('light');localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
+ bind('appearance',()=>{document.body.classList.toggle('light');applyTheme281();localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
  bind('share',async()=>{if(navigator.share)await navigator.share({title:'ShiftDez',url:location.href});else{await navigator.clipboard.writeText(location.href);notify('Link copied')}});
  bind('admin',enterAdmin);bind('signout',logout);
  bind('openArchive',()=>{state.tab='Archive';render();window.scrollTo(0,0)});
@@ -731,7 +809,7 @@ async function authenticate27(title,mode='verify'){
   if(!passed&&factor?.id)db.auth.mfa.unenroll({factorId:factor.id}).catch(()=>{});
  }
 }
-async function enterAdmin(){
+async function enterAdmin(fromLogin=false){
  if(!adminOnline())return notify('Go online to open Admin Access.');
  const info=await adminStatus();
  if(!info||!['admin','super_admin'].includes(info.role))throw Error('Admin access unavailable.');
@@ -747,11 +825,35 @@ async function enterAdmin(){
  if(!x.open)throw Error('Admin verification required.');
  state.role=x.role;security.generation++;security.locked=false;security.until=Date.now()+600000;security.lastTouch=Date.now();security.page='menu';
  if(!await refresh()||security.locked){notify('Admin unavailable. Contact your Super Admin.');return}
- state.profile=readProfile();state.admin=true;adminView();
+ if(fromLogin!==true){state.admin=true;adminView();return}
+ const user=state.session.user;
+ let assigned=null;
+ if(state.role==='admin'){
+  try{assigned=adminPreference281(await result(db.rpc('my_profile281')))}
+  catch{notify('Could not check your assigned roster. Verify your profile in Settings.')}
+  if(closing||offline||security.locked||deviceUser()!==user.id)return;
+ }
+ const previous=initialAdmin281(user);
+ state.profile=assigned||previous;
+ if(assigned&&previous?.name===assigned.name&&previous.team===assigned.team)state.profile.alias=previous.alias;
+ state.tab='Home';state.date=malaysiaToday();
+ lockAdmin(true,false);
+ let warning='';
+ if(state.profile){
+  state.team=state.profile.team;
+  if(assigned||adminPreference281(user.user_metadata?.shiftdez_profile)){
+   localStorage.setItem(profileKey(),JSON.stringify(state.profile));
+  }else{
+   const message=await saveProfile281();
+   if(message.includes('only'))warning=message;
+  }
+ }
+ if(closing||offline||deviceUser()!==user.id)return;
+ render();if(warning)notify(warning);
 }
 function loginAgain27(){
  welcome('<h1>Admin Access</h1>'+button('again27','Verify Identity','primary')+button('leave27','Sign Out','plain'));
- bind('again27',enterAdmin);bind('leave27',logout);
+ bind('again27',()=>enterAdmin(true));bind('leave27',logout);
 }
 async function fresh27(title){
  if(!state.admin||security.locked||!adminOnline()||state.role!=='super_admin')return false;
@@ -863,7 +965,31 @@ function adminForm(){
  bind('existing',()=>{const v=latest(state.importMonth+'-01',state.importTeam);if(!v)throw new Error('No current roster');if(v.sources.length>1)throw Error('Upload a combined original for this team first.');state.importRows=JSON.parse(JSON.stringify(v.rows));state.official=null;state.importFile=null;confirmDraft=false;adminView()});
  bind("previewSource",()=>{if(!state.official)throw Error("Choose an original file first");showRoster({team:state.importTeam,month:state.importMonth+"-01"},state.official)});
  bind('import',async()=>{if(!state.importFile)throw new Error('Choose a file first');const b=byId('import');b.disabled=true;b.textContent='Reading…';b.closest('.card').inert=true;try{validateFile(state.importFile,state.importMonth,state.importTeam);const rows=await extract(state.importFile,state.importMonth);if(!b.isConnected||security.locked)return;state.importRows=rows;confirmDraft=false;notify('Draft created. Resolve ? cells and check all dates.');adminView()}finally{if(b.closest('.card'))b.closest('.card').inert=false;b.disabled=false;b.textContent='Read file'}});
- bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const role=byId('memberRole').value;if(!await fresh27((role==='remove'?'Remove access for ':'Grant admin to ')+email+'?'))return;const {error}=await db.rpc('set_shiftly_member',{target_email:email,target_role:role});if(error)throw error;notify('Access updated')});
+ const choices=[];
+ if(security.page==='members'&&byId('memberRole')){
+  const role=byId('memberRole');
+  role.insertAdjacentHTML('afterend','<div id="assignFields"><label for="assignPerson">Roster profile</label><select id="assignPerson"><option value="">Choose name and team</option></select></div>');
+  const select=byId('assignPerson');
+  for(const team of teams){
+   const month=Array.from(new Set(state.versions.map(v=>v.month))).sort().reverse().find(m=>latest(m,team));
+   if(!month)continue;
+   for(const row of latest(month,team).rows){
+    select.add(new Option(normal(row.name)+' · '+team,String(choices.length)));
+    choices.push({team,name:keyName(row.name)});
+   }
+  }
+  role.onchange=()=>{byId('assignFields').hidden=role.value==='remove'};
+ }
+ bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const role=byId('memberRole').value;
+  const person=choices[byId('assignPerson').value];
+  if(role==='admin'&&!person)return notify('Choose a roster profile first.');
+  const title=role==='remove'?'Remove access for '+email:'Grant admin to '+email+' as '+normal(person.name)+' ('+person.team+')';
+  if(!await fresh27(title+'?'))return;
+  const {error}=role==='remove'?await db.rpc('set_shiftly_member',{target_email:email,target_role:role}):
+   await db.rpc('assign281',{target_email:email,roster_team:person.team,roster_name:person.name});
+  if(error)throw error;
+  byId('memberEmail').value='';byId('assignPerson').value='';notify('Access updated');
+ });
  bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(rows.length>500||new Blob([JSON.stringify(rows)]).size>950000)throw Error("Roster is too large.");if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
   if(!await result(db.rpc('writable28')))throw Error('Publishing paused. Check Security Settings.');
   if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const upload=await db.storage.from('shiftly-originals').upload(path,file);if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked)throw Error('Admin session locked');}
@@ -906,10 +1032,15 @@ async function sync(){
  }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
+function applyTheme281(){
+ const light=document.body.classList.contains('light');
+ document.documentElement.classList.toggle('light281',light);
+ document.querySelector('meta[name="theme-color"]')?.setAttribute('content',light?'#f4f6f3':'#10141c');
+}
 function start(){
  watchAdmin();
  if(window.top!==window.self){app.textContent='Open ShiftDez directly in your browser.';return}
- if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');
+ if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');applyTheme281();
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(monitorUpdates).catch(report);
  document.addEventListener('visibilitychange',sync);
  const poll=()=>setTimeout(async()=>{try{await sync()}finally{poll()}},240000+Math.random()*120000);
@@ -1046,3 +1177,10 @@ async function paintRoster(box,data,path){
  const url=URL.createObjectURL(data);try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
  }
 }
+// Keep form editing, paste, sharing and roster zoom independent of text selection.
+function guardDisplayCopy281(event){
+ const target=event.target;
+ if(target?.isContentEditable||target?.matches?.('input,textarea,select,option'))return;
+ event.preventDefault();
+}
+for(const type of ['selectstart','copy'])document.addEventListener(type,guardDisplayCopy281,true);

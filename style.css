@@ -212,7 +212,6 @@ html:not([data-turn]) body:has(#tabContent[data-screen]:not([data-screen="Archiv
 #tabContent .prefs .srow{margin:0;min-height:54px;padding-block:5px}
 #tabContent .prefs #offlineReady{display:block;margin:2px 0 0;font-size:12px;font-weight:400;line-height:1.2}
 #tabContent .prefs .footer{margin:6px auto;line-height:1.3}
-#tabContent .prefs:has(details[open])>:not(h1,section:has(details)),#tabContent .prefs details[open]+button{display:none}
 #tabContent[data-screen="Roster"] .day{height:clamp(34px,var(--sd5dvh,5dvh),52px)}
 #tabContent.tight281 :is(h1,h2,p,.card,.prefs section){margin-block:0 7px}
 #tabContent.tight281 h1{font-size:24px}
@@ -274,3 +273,17 @@ html[data-turn] #app{height:100%;min-height:0;overflow:auto;overscroll-behavior:
 html[data-turn] #app:has(#tabContent[data-screen]:not([data-screen="Archive"])){overflow:hidden}
 html[data-turn] dialog[open]{max-width:100dvh;max-height:100dvw}
 html[data-turn] dialog.mfa27[open]{max-height:88dvw}
+#tabContent[data-screen="Settings"]:has(#edit285[open],#installHelp:not([hidden])){overflow-y:auto;overscroll-behavior:contain}
+#tabContent .prefs #installApp{margin:6px 0 0;min-height:46px;border-radius:14px}
+#tabContent .prefs #installHelp{margin:10px 6px 0;line-height:1.45}
+#tabContent .prefs #installApp:not([hidden])~section{margin-top:12px}
+#tabContent .prefs #installApp:not([hidden])~#signout{margin:22px auto 14px;width:fit-content;padding:0}
+#tabContent .prefs #signout{align-self:center}
+#edit285 .fields{border-top:1px solid var(--line);padding:0 15px 15px}
+#edit285 label{margin:10px 0 4px;font-size:13px;color:var(--muted)}
+#edit285 :is(input,select,button){width:100%;min-height:44px;margin:0;font-size:16px;padding:9px 12px;box-sizing:border-box}
+#names285{max-height:135px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;margin-top:6px;padding:4px}
+#names285 button{text-align:left;border:none;background:transparent}
+#names285 button:active{background:var(--accent);color:var(--ink)}
+#selected285{display:block;margin:8px 0 12px;overflow-wrap:anywhere}
+#names285[hidden],#installHelp[hidden],#installApp[hidden]{display:none!important}

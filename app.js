@@ -130,7 +130,7 @@ function fitTabs281(panel){
   pages.hidden=true;
   panel.classList.remove('tight281');
   if(panel.scrollHeight>panel.clientHeight)panel.classList.add('tight281');
-  pages.hidden=panel.scrollHeight<=panel.clientHeight;
+  pages.hidden=!!panel.querySelector('#edit285[open],#installHelp:not([hidden])')||panel.scrollHeight<=panel.clientHeight;
   panel.scrollTop=y;
   update();
  }
@@ -545,33 +545,88 @@ const symbols={
  share:'M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3',
  readNotice:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8 12l3 3 5-6',
  admin:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2'};
+function names285(team){
+ const months=[...new Set(state.versions.map(v=>v.month))].sort().reverse();
+ for(const month of months){
+  const v=latest(month,team);
+  if(v?.rows?.length)return [...new Set(v.rows.map(r=>keyName(r.name)).filter(Boolean))];
+ }
+ return [];
+}
+function edit285(){
+ const box=byId('edit285');
+ if(!box)return;
+ const team=byId('team285'),search=byId('search285'),list=byId('names285'),alias=byId('display'),save=byId('saveName'),note=byId('selected285');
+ let chosen='',names=[],busy=false;
+ function show(){
+  const q=keyName(search.value);
+  list.replaceChildren();
+  const hits=names.filter(n=>n.includes(q));
+  for(const n of hits){
+   const b=document.createElement('button');
+   b.type='button';b.textContent=normal(n);
+   b.onclick=()=>{
+    chosen=n;search.value='';alias.value=normal(n);list.hidden=true;status();
+   };
+   list.append(b);
+  }
+  if(!hits.length)list.textContent=names.length?'No matching name':'No roster available';
+  list.hidden=false;
+ }
+ function status(){
+  note.textContent=chosen?'Selected · '+normal(chosen):'Select a name to save';
+  save.disabled=busy||!chosen;
+ }
+ function reset(){
+  team.value=state.profile?.team||teams[0];
+  if(!team.value)team.value=teams[0];
+  names=names285(team.value);
+  chosen=state.profile?.team===team.value?keyName(state.profile.name):'';
+  alias.value=state.profile?displayName():'';
+  list.hidden=true;search.value='';status();
+ }
+ reset();
+ box.ontoggle=()=>{if(!box.open&&!busy){reset();byId('tabContent').scrollTop=0}};
+ team.onchange=()=>{chosen='';alias.value='';search.value='';names=names285(team.value);status();show()};
+ search.onfocus=search.onclick=show;
+ search.oninput=()=>{chosen='';status();show()};
+ bind('saveName',async()=>{
+  if(!chosen||busy)return;
+  busy=true;status();
+  state.profile={team:team.value,name:chosen,alias:alias.value.trim()};
+  state.team=team.value;
+  try{
+   const message=await saveProfile281();
+   if(!closing&&box.isConnected){render();notify(message)}
+  }finally{busy=false;status()}
+ });
+}
+
 function settings(){
  const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+symbols[id]+'"/></svg>';
  const row=(id,text,more=false)=>'<button class="srow" id="'+id+'">'+icon(id)+esc(text)+(more?'<span aria-hidden="true">›</span>':'')+'</button>';
  return `<div class="prefs"><h1>Settings</h1><section>
- <details><summary class="srow">${icon('profile')}Edit Profile<span aria-hidden="true">›</span></summary><div class="fields">
- ${state.profile?`<label for="display">Display Name</label><input maxlength="50" id="display" value="${esc(displayName())}">`:''}
- ${button('choose','Choose Your Team','list-button')}
- ${state.profile?button('saveName','Save','primary'):''}</div></details>
+ <details id="edit285"><summary class="srow">${icon('profile')}Edit Profile<span aria-hidden="true">›</span></summary><div class="fields">
+ <label for="display">Display Name</label><input maxlength="50" id="display">
+ <label for="team285">Choose Your Team</label><select id="team285">${teams.map(t=>'<option>'+esc(t)+'</option>').join('')}</select>
+ <label for="search285">Search name</label><input type="search" id="search285" autocomplete="off" placeholder="Search name">
+ <div id="names285" hidden></div><small id="selected285" role="status"></small>
+ ${button('saveName','Save','primary')}</div></details>
  ${row('appearance','Switch Appearance')}</section><section>
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.4<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.5<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  if(state.admin&&admin())return adminView();
  const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
  renderTab(offlineNote(state.tab)+views[state.tab]());
  offlineReadiness();
- bind('installApp',async()=>{if(!installEvent){byId('installHelp').hidden=false;return}const ev=installEvent;installEvent=null;await ev.prompt()});
+ bind('installApp',async()=>{if(!installEvent){const help=byId('installHelp');help.hidden=!help.hidden;return}const ev=installEvent;installEvent=null;await ev.prompt()});
  bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
  bind('readNotice',()=>showNotice(render,true));
- bind('choose',profileView);
- bind('saveName',async()=>{
-   state.profile.alias=byId('display').value.trim();
-   const message=await saveProfile281();if(!closing){render();notify(message)}
- });
+ edit285();
  teams.forEach((team,i)=>bind('show'+i,()=>{
    if(state.tab==='Home')state.date=malaysiaToday();
    state.team=team;state.tab='Team';render();

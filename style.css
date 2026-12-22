@@ -277,7 +277,6 @@ html[data-turn] dialog.mfa27[open]{max-height:88dvw}
 #tabContent .prefs #installApp{margin:6px 0 0;min-height:46px;border-radius:14px}
 #tabContent .prefs #installHelp{margin:10px 6px 0;line-height:1.45}
 #tabContent .prefs #installApp:not([hidden])~section{margin-top:12px}
-#tabContent .prefs #installApp:not([hidden])~#signout{margin:22px auto 14px;width:fit-content;padding:0}
 #tabContent .prefs #signout{align-self:center}
 #edit285 .fields{border-top:1px solid var(--line);padding:0 15px 15px}
 #edit285 label{margin:10px 0 4px;font-size:13px;color:var(--muted)}
@@ -287,3 +286,15 @@ html[data-turn] dialog.mfa27[open]{max-height:88dvw}
 #names285 button:active{background:var(--accent);color:var(--ink)}
 #selected285{display:block;margin:8px 0 12px;overflow-wrap:anywhere}
 #names285[hidden],#installHelp[hidden],#installApp[hidden]{display:none!important}
+#tabContent .prefs .installSpace286{display:block;height:30px;pointer-events:none}
+#tabContent.tight281 .prefs .installSpace286{height:22px}
+#tabContent .prefs #installApp[hidden]~.installSpace286{display:none}
+#tabContent .prefs .installSpace286 + #signout{margin:0 auto 8px;padding:0;width:fit-content}
+#tabContent.tight281 .prefs:has(.installSpace286) section{margin-bottom:5px}
+@media(max-height:715px){
+ #tabContent.tight281 .prefs:has(.installSpace286) .srow{min-height:44px;padding-block:2px}
+ #tabContent.tight281 .prefs:has(.installSpace286) #installApp{margin-top:0;min-height:44px;padding-block:9px}
+ #tabContent.tight281 .prefs .installSpace286{height:18px}
+ #tabContent.tight281 .prefs .installSpace286 + #signout{margin-bottom:4px}
+ #tabContent.tight281 .prefs:has(.installSpace286) .footer{margin:3px auto;line-height:1.2}
+}

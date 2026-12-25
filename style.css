@@ -395,3 +395,19 @@ main.login:has(.names29) #back{align-self:flex-start;margin:0 0 10px;min-height:
 .light .dates291 :is(.danger291,[role=alert]){color:#ad2020}
 .dates291 button{overflow-wrap:anywhere}
 #app:has(#tabContent) main{min-width:0} #tabContent .legend{min-width:0;max-width:100%}
+
+/* Team summary only. Keep the list and original roster link independent. */
+#tabContent[data-screen="Team"] > .card:has(> .list-button) {
+  padding: 14px 15px 10px;
+  margin-block: 13px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+#tabContent[data-screen="Team"] > .card > h2 { margin: 0 0 3px }
+#tabContent[data-screen="Team"] > .card > .list-button {
+  min-height: 47px;
+  margin: 0;
+  padding: 10px 13px;
+}
+#tabContent[data-screen="Team"] > .card:not(.people29) > .row { padding-block: 7px 5px }

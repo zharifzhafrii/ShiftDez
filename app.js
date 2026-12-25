@@ -154,7 +154,7 @@ function fitTabs281(panel){
  measure();
 }
 async function captcha28(){
- const key=window.SHIFTDEZ_TURNSTILE;
+ const key=new URLSearchParams(location.search).get('turnstile-test')==='1' ? '0x4AAAAAAHBb94dIQm7QpuHF' : window.SHIFTDEZ_TURNSTILE;
  if(!key)return {};
  if(!navigator.onLine)throw Error('Reconnect to verify sign-in.');
  const dialog=document.createElement('dialog');
@@ -648,7 +648,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.2<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.3-pilot<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();

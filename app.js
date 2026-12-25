@@ -209,6 +209,7 @@ function latest(month,team){
  return {...sources[0],rows:[...staff.values()],sources};
 }
 function duty(profile,date){
+ if(profile?.team==='Management')return status([0,6].includes(parseDate(date).getDay())||events29(date).length?'X':'');
  const roster=profile&&latest(monthKey(date),profile.team);
  const row=roster?.rows.find(r=>keyName(r.name)===keyName(profile.name));
  return row?staffDay(row,profile.team,date):status(null);
@@ -221,7 +222,7 @@ async function result(request){
 }
 // Display preferences only. Roles and MFA come from the server.
 function adminPreference281(raw){
- if(!teams.includes(raw?.team)||typeof raw.name!=='string'||!keyName(raw.name)||raw.name.length>180)return null;
+ if(!profiles29.includes(raw?.team)||typeof raw.name!=='string'||!keyName(raw.name)||raw.name.length>180)return null;
  return {team:raw.team,name:keyName(raw.name),alias:typeof raw.alias==='string'?raw.alias.trim().slice(0,50):''};
 }
 function initialAdmin281(user){
@@ -308,7 +309,7 @@ async function loadVersions(){
  const known=new Map((shelf.valid(snap,uid)?snap.versions:[]).map(v=>[v.id,v]));
  const meta=[];
  for(let start=0;;start+=500){
-   const page=await result(db.from('rosters').select('id,month,team,full_team,created_at,original_path').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+499));
+   const page=await result(db.from('rosters').select('id,month,team,full_team,created_at,original_path,edited29').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+499));
    meta.push(...page);if(page.length<500)break;
  }
  const seen=new Set(),current=meta.filter(v=>{
@@ -325,6 +326,8 @@ async function loadVersions(){
  const data=current.map(v=>({...v,rows:known.get(v.id)?.rows}));
  if(data.some(v=>!Array.isArray(v.rows)))throw Error('Roster changed during sync. Please refresh.');
  if(state.versions.some(v=>!data.some(d=>d.id===v.id)))document.querySelector('.photoView')?.close();
+ await loadDates29(uid,shelf.valid(snap,uid)?snap:null);
+ if(closing||offline||deviceUser()!==uid)return false;
  state.versions=data;
  await cacheLatest();queuePreviews();
  return true;
@@ -344,8 +347,9 @@ async function initialize(){
  }
  if(!await refresh())return;
  state.profile=readProfile();
- if(state.profile&&!teams.includes(state.profile.team))state.profile.team=state.profile.team==='Editors'?'TV Editorial':'Reporters';
+ if(state.profile&&!profiles29.includes(state.profile.team))state.profile.team=state.profile.team==='Editors'?'TV Editorial':'Reporters';
  if(!state.profile&&!admin())return profileView();
+ if(state.profile)state.team=teams.includes(state.profile.team)?state.profile.team:teams[0];
  render();
 }
 async function logout(){
@@ -361,32 +365,40 @@ async function logout(){
  await clear;location.reload();
 }
 function profileView(){
- welcome('<h1>Choose Your Team</h1>'+teams.map((team,i)=>button('pick'+i,team+'   ›','list-button')).join('')+button('cancel','Back','plain'));
- teams.forEach((team,i)=>bind('pick'+i,()=>chooseName(team)));
+ const icons=["<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"20\" height=\"14\" rx=\"3\"/><path d=\"M8 7V5Q8 3 10 3H14Q16 3 16 5V7M2 12Q12 16 22 12M12 13V16\"/></svg>", "<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"3\"/><path d=\"M8 22H16M12 19V22M9 2L12 5 15 2\"/></svg>", "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><g transform=\"rotate(22 12 12)\" stroke-width=\"1.55\"><path d=\"M8 8V5.6a4 4 0 0 1 8 0V8M9.8 16l.7 6h3l.7-6\"/><rect x=\"5.4\" y=\"8\" width=\"13.2\" height=\"8\" rx=\"1.4\"/><path stroke-width=\"1.15\" d=\"M7.7 10.3h3.4M9.4 10.3v3.5M12.6 10.3l1.8 3.5 1.8-3.5\"/></g></svg>", "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4.6\" ry=\"10\"/><path d=\"M2 12H22\"/></svg>"];
+ welcome('<div class="select29"><h1>Choose Your Team</h1>'+profiles29.map((t,i)=>'<button class="pick29" id="pick'+i+'">'+icons[i]+esc(t)+'<span>›</span></button>').join('')+'</div>'+button('cancel','Back','plain'));
+ profiles29.forEach((t,i)=>bind('pick'+i,()=>chooseName(t)));
  bind('cancel',()=>state.profile||admin()?render():logout());
 }
+async function chooseProfile29(team,name,alias=''){
+ if(!name.trim())return notify('Enter a display name');
+ state.profile={name,team,alias};state.team=team==='Management'?teams[0]:team;
+ const message=await saveProfile281();
+ if(closing)return;
+ state.tab='Home';state.date=malaysiaToday();render();if(admin())notify(message);
+}
 function chooseName(team){
- const names=new Set();
- const months=[...new Set(state.versions.map(v=>v.month))].sort().reverse();
- for(const month of months){
-   const roster=latest(month,team);
-   if(roster){roster.rows.forEach(row=>names.add(keyName(row.name)));break;}
+ if(team==='Management'){
+  welcome('<div class="select29"><small>Management</small><h1>Display Name</h1><input id="management29" maxlength="50" autocomplete="off" placeholder="Enter your name">'+button('proceed29','Continue','primary')+'</div>'+button('back','Back','plain'));
+  bind('back',profileView);
+  bind('proceed29',()=>{const n=byId('management29').value.trim();return chooseProfile29(team,n,n)});
+  return;
  }
- const list=[...names];
- welcome(`<h1>Choose Your Name</h1><p>${team}</p><input type="search" id="search" placeholder="Search name"><div class="choices">${list.map((n,i)=>button('person'+i,normal(n),'list-button')).join('')||'No roster yet. Ask your admin to publish it.'}</div>${button('back','Change team','plain')}`);
+ const list=names285(team);
+ welcome('<div class="select29 names29"><small>'+esc(team)+'</small><h1>Choose Your Name</h1><input type="search" id="search" placeholder="Search name"><div class="choices" id="list29"></div></div>'+button('back','‹ Back','plain'));
  bind('back',profileView);
- byId('search').oninput=e=>list.forEach((n,i)=>byId('person'+i).hidden=!n.includes(keyName(e.target.value)));
- list.forEach((name,i)=>bind('person'+i,()=>{
-   welcome(`<h1>Confirm Profile</h1><div class="card"><h2>${esc(normal(name))}</h2>${team}</div>${button('change','Change selection','plain')}${button('continue','Continue','primary')}`);
-   bind('change',()=>chooseName(team));
-   bind('continue',async()=>{
-     byId('continue').disabled=true;
-     state.profile={name,team};
-     state.team=team;
-     const message=await saveProfile281();
-     if(closing)return;state.tab='Home';render();if(admin())notify(message);
-   });
- }));
+ const search=byId('search'),box=byId('list29');
+ function paint(){
+  const q=keyName(search.value);box.replaceChildren();
+  for(const n of list.filter(n=>n.includes(q))){
+   const b=document.createElement('button');b.textContent=normal(n);
+   b.onclick=()=>{b.disabled=true;chooseProfile29(team,n).catch(e=>{b.disabled=false;report(e)})};
+   box.append(b);
+  }
+  if(!box.children.length)box.textContent=list.length?'No matching name':'No published roster yet.';
+  box.scrollTop=0;
+ }
+ search.oninput=paint;paint();
 }
 function teamSummary(date){
  const seen=new Set(),duplicates=new Set();let complete=true;
@@ -416,13 +428,13 @@ function home(){
  const s=duty(state.profile,today),t=duty(state.profile,tomorrow);
  const short=date=>fmt(date,{day:'numeric',month:'short'});
  let next='—';
- for(let i=1;i<=62;i++){
+ for(let i=1;i<=(state.profile?.team==='Management'?370:62);i++){
    const day=shiftDate(today,i);
    const kind=duty(state.profile,day).type;
    if(['review','unknown'].includes(kind))break;
    if(kind==='off'){next=short(day);break}
  }
- return `<p class="muted">${fmt(today)}</p><h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
+ return `<p class="muted">${fmt(today)}</p>${holiday29(today,true)}<h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
  ${state.profile?`<section class="hero card"><small>Today</small><strong>${esc(s.label)}</strong>${s.detail===s.label?'':esc(s.detail)}</section>
  <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc((t.label==='On Duty'||t.detail===codes.BOD)?t.detail:t.label)}</strong></div>
  <div class="card"><small>Next off day</small><strong>${next}</strong></div></div>`:button('choose','Choose your profile','primary')}
@@ -432,15 +444,15 @@ function home(){
 function monthGrid(){
  const month=monthKey(state.date),offset=(parseDate(month).getDay()+6)%7;
  let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<div class="weekday">'+d+'</div>').join('')+'<span></span>'.repeat(offset);
- for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);cells+='<button class="day '+(day===state.date?'selected':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label)+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
+ for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);cells+='<button class="day '+(day===state.date?'selected':'')+(events29(day).length?' holidayDay29':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label)+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
  const s=duty(state.profile,state.date);
- return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small><div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>';
+ return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small>'+holiday29(state.date)+'<div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>';
 }
 
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
  if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
- const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+originals(v);
+ const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
@@ -450,10 +462,10 @@ function teamView(){
  }).join('');
  return `<h1>Who’s On Duty</h1>
  <div class="controls">${button('prevDay','‹')}<input id="teamDate" type="date" value="${state.date}">${button('nextDay','›')}</div>
- ${teamSummary(state.date)}
+ ${holiday29(state.date)}${teamSummary(state.date)}
  <h2>${state.team}</h2><input type="search" id="teamSearch" placeholder="Search name">
  <label class="tick27"><input type="checkbox" id="only"> On duty only</label>
- <div class="card">${people||'No roster'}</div>${originals(v)}`;
+ <div class="card people29">${people||'No roster'}</div>${originals(v)}`;
 }
 const noticeRevision='2026-12-20.3';
 const noticeCopy={
@@ -534,7 +546,7 @@ function archiveMarkup(){
   }).join('');
   return '<section class="card archiveMonth"><h2>'+heading+'</h2>'+rows+'</section>';
  }).join('');
- return button('archiveBack','‹ Settings','archiveBack')+'<h1>Roster Archive</h1>'+(cards||'<p>No rosters yet.</p>');
+ return button('archiveBack',state.fromRoster29?'‹ Roster':'‹ Settings','archiveBack')+'<h1>Roster Archive</h1>'+(cards||'<p>No rosters yet.</p>');
 }
 const symbols={
  profile:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
@@ -574,6 +586,9 @@ function edit285(){
   list.hidden=false;
  }
  function status(){
+  const mgmt=team.value==='Management';
+  search.hidden=byId('edit285').querySelector('label[for="search285"]').hidden=mgmt;
+  if(mgmt){list.hidden=true;note.textContent='Weekdays · published holidays and weekends off';save.disabled=busy||!alias.value.trim();return}
   note.textContent=chosen?'Selected · '+normal(chosen):'Select a name to save';
   save.disabled=busy||!chosen;
  }
@@ -587,14 +602,16 @@ function edit285(){
  }
  reset();
  box.ontoggle=()=>{if(!box.open&&!busy){reset();byId('tabContent').scrollTop=0}};
- team.onchange=()=>{chosen='';alias.value='';search.value='';names=names285(team.value);status();show()};
+ team.onchange=()=>{chosen='';alias.value='';search.value='';names=names285(team.value);status();if(team.value!=='Management')show()};
+ alias.oninput=status;
  search.onfocus=search.onclick=show;
  search.oninput=()=>{chosen='';status();show()};
  bind('saveName',async()=>{
+  if(team.value==='Management')chosen=alias.value.trim();
   if(!chosen||busy)return;
   busy=true;status();
   state.profile={team:team.value,name:chosen,alias:alias.value.trim()};
-  state.team=team.value;
+  state.team=team.value==='Management'?teams[0]:team.value;
   try{
    const message=await saveProfile281();
    if(!closing&&box.isConnected){render();notify(message)}
@@ -608,7 +625,7 @@ function settings(){
  return `<div class="prefs"><h1>Settings</h1><section>
  <details id="edit285"><summary class="srow">${icon('profile')}Edit Profile<span aria-hidden="true">›</span></summary><div class="fields">
  <label for="display">Display Name</label><input maxlength="50" id="display">
- <label for="team285">Choose Your Team</label><select id="team285">${teams.map(t=>'<option>'+esc(t)+'</option>').join('')}</select>
+ <label for="team285">Choose Your Team</label><select id="team285">${profiles29.map(t=>'<option>'+esc(t)+'</option>').join('')}</select>
  <label for="search285">Search name</label><input type="search" id="search285" autocomplete="off" placeholder="Search name">
  <div id="names285" hidden></div><small id="selected285" role="status"></small>
  ${button('saveName','Save','primary')}</div></details>
@@ -616,9 +633,10 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.8.6<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
+ state.day29=malaysiaToday();
  if(state.admin&&admin())return adminView();
  const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
  renderTab(offlineNote(state.tab)+views[state.tab]());
@@ -656,8 +674,9 @@ function render(){
   }
  });
  bind('admin',enterAdmin);bind('signout',logout);
- bind('openArchive',()=>{state.tab='Archive';render();scrollRoot282().scrollTo(0,0)});
- bind('archiveBack',()=>{state.tab='Settings';render();scrollRoot282().scrollTo(0,0)});
+ bind('archive29',()=>{state.fromRoster29=true;state.tab='Archive';render()});
+ bind('openArchive',()=>{state.fromRoster29=false;state.tab='Archive';render();scrollRoot282().scrollTo(0,0)});
+ bind('archiveBack',()=>{state.tab=state.fromRoster29?'Roster':'Settings';state.fromRoster29=false;render();scrollRoot282().scrollTo(0,0)});
  document.querySelectorAll("[data-original]").forEach(b=>b.onclick=()=>{const v=state.versions.find(r=>r.id===b.dataset.original);if(v)showRoster(v)});
 }
 function loadScript(url){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=url;script.onload=resolve;script.onerror=()=>reject(new Error('Could not load import engine. Check internet connection.'));document.head.append(script)})}
@@ -925,7 +944,7 @@ async function enterAdmin(fromLogin=false){
  state.admin=false;wipeDraft();
  let warning='';
  if(state.profile){
-  state.team=state.profile.team;
+  state.team=teams.includes(state.profile.team)?state.profile.team:teams[0];
   if(assigned||adminPreference281(user.user_metadata?.shiftdez_profile)){
    localStorage.setItem(profileKey(),JSON.stringify(state.profile));
   }else{
@@ -972,11 +991,68 @@ async function showGuard28(box){
  }catch{panel.textContent='Security status unavailable. Check your connection and v2.8 SQL installation.'}
 }
 
+function editGrid29(box,v){
+ const changes=new Map(),history=[];
+ const allowed=teams.includes(v.team)&&v.full_team&&latest(v.month,v.team)?.sources.length===1;
+ box.innerHTML='<section class="card"><h2>'+esc(v.team)+' · '+esc(v.month.slice(0,7))+'</h2>'+
+ (hasDoc(v)?button('view29','View Original Roster'):'')+
+ (allowed?'<h3>Edit Roster</h3><p class="note">Type directly in a cell. Blank = Regular Duty. Unknown codes show Check Roster. The original document stays unchanged.</p><div class="scroll edit29"><table class="grid"><thead><tr><th>Name</th>'+Array.from({length:daysIn(v.month)},(_,j)=>'<th>'+(j+1)+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><p id="count29" class="note" aria-live="polite"></p><div class="controls">'+button('undo29','Undo')+button('save29','Save Changes','primary')+'</div>':'<p>Import a combined roster first.</p>')+
+ button('cancelEdit29','Back to rosters','plain')+'</section>'+(allowed&&state.role==='super_admin'?button('withdraw29','Delete Roster','plain'):'');
+ bind('view29',()=>showRoster(v));
+ const back=()=>{if(!changes.size||confirm('Discard unsaved changes?'))adminView()};
+ byId('adminBack').onclick=null;
+ // Replace the menu handler only while this editor is open.
+ const old=byId('adminBack');old.replaceWith(old.cloneNode(true));bind('adminBack',back);bind('cancelEdit29',back);
+ if(!allowed)return;
+ const body=box.querySelector('tbody'),save=byId('save29'),undo=byId('undo29'),del=byId('withdraw29');
+ function sync(){
+  const review=[...changes.values()].filter(([i,j,x])=>status(x,v.team).type==='review').length;
+  byId('count29').textContent=changes.size+' changes · '+review+' to check'+(changes.size>500?' · Maximum 500 per save':'');
+  save.disabled=!changes.size||changes.size>500;undo.disabled=!history.length;if(del)del.disabled=!!changes.size;
+ }
+ function set(cell,value){
+  const {i,j,input}=cell,x=value.trim();
+  cell.raw=value;
+  if(x===v.rows[i].days[j])changes.delete(cell);else changes.set(cell,[i,j,x]);
+  input.classList.toggle('changed',changes.has(cell));sync();
+ }
+ v.rows.forEach((r,i)=>{
+  const tr=body.insertRow();tr.insertCell().textContent=r.name;
+  r.days.forEach((value,j)=>{
+   const input=document.createElement('input'),cell={i,j,input,raw:value};
+   input.value=value;input.maxLength=48;input.autocomplete='off';input.spellcheck=false;
+   input.setAttribute('aria-label',r.name+' · '+(j+1));tr.insertCell().append(input);
+   input.onfocus=()=>input.select();
+   input.oninput=()=>{if(history.at(-1)?.cell!==cell)history.push({cell,value:cell.raw});set(cell,input.value)};
+  });
+ });
+ sync();
+ bind('undo29',()=>{const {cell,value}=history.pop();cell.input.value=value;set(cell,value);cell.input.scrollIntoView({block:'nearest',inline:'nearest'})});
+ async function commit(withdraw){
+  const edits=[...changes.values()];
+  if(!withdraw&&edits.some(([, ,x])=>/[?<>\x00-\x1f]/.test(x)))return notify('Check the codes. Remove ?, < or >.');
+  if(!confirm((withdraw?'Remove this month and all its revisions from the app?':('Save '+edits.length+' changes?'))+' '+v.team+' · '+v.month.slice(0,7)))return;
+  box.inert=true;
+  try{
+   if(withdraw&&!await fresh27('Confirm roster removal'))return;
+   if(!box.isConnected||!state.admin||!adminOnline()||security.locked||Date.now()>=security.until)throw Error('Admin session locked');
+   const {error}=await db.rpc('edit_roster29',{source_id:v.id,changes:edits,withdraw});
+   if(error){notify(error.message.includes('Roster changed')?'Roster changed. Refresh and reopen.':'Unable to confirm. Refresh and check the roster.');return}
+   changes.clear();
+   if(box.isConnected)box.textContent='Refreshing…';
+   try{await refreshing;await refresh()}catch{notify('Saved. Refresh roster to sync.');return}
+   if(box.isConnected&&state.admin)adminView();
+   notify(withdraw?'Roster removed':'Changes saved');
+  }finally{box.inert=false}
+ }
+ bind('save29',()=>commit(false));bind('withdraw29',()=>commit(true));
+}
+
 function adminView(){
  if(!admin()||!state.admin||!adminOnline()||security.locked||Date.now()>=security.until){lockAdmin();return}
  const owner=state.role==='super_admin',page=security.page;
  if(['import','code','members'].includes(page))return adminForm();
- const actions=[['import','Import Roster'],['manage','Manage Rosters'],['security','Security Settings']];
+ const actions=[['import','Import Roster'],['manage','Manage Rosters'],['dates29','Important Dates'],['security','Security Settings']];
  if(owner)actions.push(['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
  const title=actions.find(a=>a[0]===page)?.[1]||'Admin Access';
  app.innerHTML='<main class="admin27"><div class="controls">'+button('adminBack','‹ Back')+'<small>'+(owner?'Super Admin':'Admin')+'</small></div><h1>'+title+'</h1><div id="tools27"></div>'+button('lock27','Lock Admin Access','plain')+'</main>';
@@ -986,18 +1062,15 @@ function adminView(){
  if(page==='menu'){
   box.innerHTML='<p class="note">MFA verified · Locks after 10 minutes of inactivity</p>'+actions.map(([id,t])=>button('tool'+id,t+'  ›','list-button')).join('');
   for(const [id] of actions)bind('tool'+id,()=>{security.page=id;adminView()});
+ }else if(page==='dates29'){datesAdmin29(box)
  }else if(page==='security'){
   box.innerHTML='<section class="card"><h2>Authenticator</h2><p class="note">Keep a second authenticator on a separate trusted device. Locking clears unpublished drafts.</p>'+button('backup27','Add Backup Authenticator','primary')+'</section>';
   if(owner)showGuard28(box);
   bind('backup27',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});
  }else if(page==='manage'){
   const items=latestOnly().sort((a,b)=>b.month.localeCompare(a.month));
-  box.innerHTML='<p class="note">Open a published roster as a draft. Attach the official file before publishing a revision.</p>'+items.map((v,i)=>button('edit27'+i,v.team+' · '+v.month.slice(0,7),'list-button')).join('');
-  items.forEach((v,i)=>bind('edit27'+i,()=>{
-   if(!teams.includes(v.team)||latest(v.month,v.team)?.sources.length!==1)return notify('Import a combined roster first.');
-   if(state.importRows.length&&!confirm('Replace the current draft?'))return;
-   wipeDraft();state.importMonth=v.month.slice(0,7);state.importTeam=v.team;state.importRows=JSON.parse(JSON.stringify(v.rows));security.page='import';adminView();
-  }));
+  box.innerHTML=items.map((v,i)=>button('edit27'+i,v.team+' · '+v.month.slice(0,7)+'  ›','list-button')).join('')||'<p>No rosters yet.</p>';
+  items.forEach((v,i)=>bind('edit27'+i,()=>editGrid29(box,v)));
  }else if(owner&&['audit','sessions'].includes(page)){
   box.textContent='Loading…';
   control(page).then(rows=>{
@@ -1128,10 +1201,11 @@ async function sync(){
  if(updating||state.admin||!state.role||!document.querySelector('nav')||document.hidden)return;
  updating=true;
  try{
+   const prevCalendar=dateStamp29,prevIssue=dateIssue29,prevDay=state.day29;
    const previous=state.versions.map(v=>v.id).join(',');
    const role=state.role;
    if(await refresh()&&!state.admin&&document.querySelector('nav')&&
-      (role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
+      (prevCalendar!==dateStamp29||prevIssue!==dateIssue29||prevDay!==malaysiaToday()||role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
  }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
@@ -1230,6 +1304,130 @@ function checks(){
  return issues.length?'<details class="card"><summary>Check original · '+issues.length+' cells</summary><p>Unverified codes are excluded from confirmed counts.</p>'+issues.map(x=>'<p>'+esc(x)+'</p>').join('')+'</details>':'';
 }
 
+// Management is a display preference. It never changes the authenticated role.
+const profiles29=['Management',...teams];
+const categories29=['Public Holiday','Special Holiday','Festive Holiday','Replacement Holiday'];
+let calendars29={},dateStamp29='',calendarOwner29='',dateIssue29=false;
+function useDates29(data,id){
+ calendars29=data||{};calendarOwner29=id;
+ dateStamp29=Object.keys(calendars29).sort().map(y=>calendars29[y].rev).join('/');
+}
+function events29(d){return calendars29[d.slice(0,4)]?.items?.filter(x=>x[0]===d)||[]}
+async function loadDates29(uid,snap){
+ const old=calendarOwner29===uid?calendars29:snap?.dates29||{};
+ const known=Object.fromEntries(Object.entries(old).filter(([,v])=>Array.isArray(v.items)).map(([y,v])=>[y,v.rev]));
+ let data,failed=false;
+ try{
+  const response=await result(db.rpc('holidays29',{known}));
+  data=Object.fromEntries(Object.entries(response).map(([y,v])=>{
+   const items=v.items??old[y]?.items;
+   if(!Array.isArray(items))throw Error('Incomplete calendar');
+   return [y,{rev:v.rev,items}];
+  }));
+ }catch{failed=true;data=old}
+ if(closing||offline||deviceUser()!==uid||!state.role)return false;
+ dateIssue29=failed;useDates29(data,uid);
+ return !failed;
+}
+function holiday29(d,home=false){
+ const rows=events29(d);
+ const text=rows.map(x=>esc(x[1])).join(' · ');
+ const msg=dateIssue29?'Holiday sync unavailable':state.profile?.team==='Management'&&!calendars29[d.slice(0,4)]?'Weekends only · holidays not published':'';
+ return (text?'<div class="holiday29">'+(home?holidayIcon29(rows[0][1]):'')+'<span>'+text+'</span></div>':'')+(msg?'<small class="warn29">'+msg+'</small>':'');
+}
+function holidayIcon29(name){
+ const n=name.toLowerCase();
+ const path=/chinese|cina|lunar/.test(n)?'M8 2h8M12 2v3M7 5h10q8 6 0 12H7Q-1 11 7 5M10 5q-4 6 0 12M14 5q4 6 0 12M9 19h6M12 19v3':
+ /new year|tahun baharu|tahun baru/.test(n)?'M12 21V11M12 3v4M4 11h4M16 11h4M5 4l4 4M19 4l-4 4M5 18l4-4M19 18l-4-4':
+ /christmas|krismas/.test(n)?'M12 2L6 10h3l-5 8h16l-5-8h3ZM12 18v4':
+ /haji|adha|korban/.test(n)?'M3 21h18M5 21v-9h14v9M5 12Q4 8 12 4Q20 8 19 12M12 4V2M10 21v-4a2 2 0 0 1 4 0v4':
+ /raya|aidil|eid|hijrah|maulidur/.test(n)?'M20 17A10 10 0 0 1 8 3 10 10 0 1 0 20 17M17 4v6M14 7h6':
+ /deepavali|diwali/.test(n)?'M3 13h18Q12 29 3 13M12 3q-6 8 0 8t0-8':
+ /wesak|vesak/.test(n)?'M12 20Q3 12 12 3Q21 12 12 20M12 20Q3 20 2 9L7 12M12 20Q21 20 22 9L17 12':
+ /malaysia|national|merdeka|kebangsaan/.test(n)?'M4 22V4Q9 1 13 4T21 4v10q-4 3-8 0t-9 0':
+ /labour|pekerja/.test(n)?'M3 7h18v13H3ZM8 7V4h8v3M3 12h18M12 11v3':
+ /thaipusam/.test(n)?'M12 22V4M12 3L9 9l3 4 3-4ZM4 8q-2 8 8 10q10-2 8-10':
+ 'M3 6H21V21H3ZM7 3v5M17 3v5M3 11h18M9 16l2 2 4-4';
+ return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+}
+function parseDates29(rows,date1904=false){
+ const clean=v=>String(v??'').trim();
+ if(rows.length<2||rows[0].map(clean).join('|')!=='Date|Holiday Name|Category')throw Error('Use Date, Holiday Name, Category in row 1.');
+ let year,duplicates=0;const seen=new Map();
+ rows.slice(1).forEach(([raw,title,cat],i)=>{
+  if([raw,title,cat].every(v=>!clean(v)))return;
+  let d='';
+  if(typeof raw==='number'&&Number.isInteger(raw)){
+   const z=XLSX.SSF.parse_date_code(raw,{date1904});
+   if(z)d=z.y+'-'+String(z.m).padStart(2,'0')+'-'+String(z.d).padStart(2,'0');
+  }else{
+   const m=clean(raw).match(/^(\d{1,2})\/(\d{1,2})\/(20\d\d)$/);
+   d=m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):clean(raw);
+  }
+  const name=clean(title),category=categories29.find(c=>c.toLowerCase()===clean(cat).toLowerCase());
+  if(!/^20\d\d-\d\d-\d\d$/.test(d)||dateKey(parseDate(d))!==d||typeof title!=='string'||!name||name.length>100||/[\x00-\x1f\x7f]/.test(name)||!category)
+   throw Error('Check Excel row '+(i+2)+'. Use DD/MM/YYYY, a holiday name and a listed category.');
+  if(year&&year!==d.slice(0,4))throw Error('Use a separate file for each year.');
+  year=d.slice(0,4);
+  const key=d+name.toLowerCase();
+  if(seen.has(key)){
+   if(seen.get(key)[2]!==category)throw Error('Conflicting categories at row '+(i+2));
+   duplicates++;return;
+  }
+  seen.set(key,[d,name,category]);
+ });
+ if(!seen.size||seen.size>800)throw Error('Use 1–800 dates in one calendar year.');
+ return {year,duplicates,items:[...seen.values()].sort((a,b)=>a[0].localeCompare(b[0]))};
+}
+async function readDates29(file){
+ if(!file||!file.name.toLowerCase().endsWith('.xlsx')||file.size>1048576)throw Error('Choose an .xlsx file up to 1 MB.');
+ if(!window.XLSX)await loadScript('./xlsx.full.min.js');
+ const book=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array',cellHTML:false,cellFormula:true,sheetRows:1002});
+ if(book.SheetNames.length!==1)throw Error('Use one worksheet only.');
+ const sheet=book.Sheets[book.SheetNames[0]],ref=sheet['!fullref']||sheet['!ref'];
+ if(!ref)throw Error('Empty worksheet.');
+ const range=XLSX.utils.decode_range(ref);
+ if(range.s.r||range.s.c||range.e.c!==2||range.e.r>1000||sheet['!merges']?.length||Object.values(sheet).some(c=>c?.f))
+  throw Error('Use A1:C1001 only, without formulas or merged cells.');
+ return parseDates29(XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:'',blankrows:true}),!!book.Workbook?.WBProps?.date1904);
+}
+function datesAdmin29(box){
+ const gen=security.generation,uid=state.session.user.id;
+ const valid=()=>box.isConnected&&state.admin&&admin()&&adminOnline()&&!security.locked&&security.generation===gen&&Date.now()<security.until&&deviceUser()===uid;
+ box.innerHTML='<section class="card"><h2>Annual calendar</h2><p>One Excel file per year. Publishing replaces that year for all teams. Only Management schedules change.</p><small>Date · Holiday Name · Category<br>'+categories29.join(' / ')+'</small><input id="calendarFile29" type="file" accept=".xlsx">'+button('read29','Read File','primary')+'<div id="preview29"></div></section>';
+ const file=byId('calendarFile29'),read=byId('read29'),out=byId('preview29');
+ file.onchange=()=>out.replaceChildren();
+ bind('read29',async()=>{
+  if(!valid())return;
+  file.disabled=read.disabled=true;out.replaceChildren();
+  try{
+   const {year,items,duplicates}=await readDates29(file.files[0]);
+   if(!valid())return;
+   if(!await loadDates29(uid))throw Error('Calendar unavailable. Check connection and V2.9 SQL.');
+   if(!valid())return;
+   const before=calendars29[year],old=before?.items||[],expected=before?.rev||null;
+   const key=r=>r[0]+r[1].toLowerCase(),prev=new Map(old.map(r=>[key(r),JSON.stringify(r)])),keys=new Set(items.map(key));
+   const removed=old.filter(r=>!keys.has(key(r))),added=items.filter(r=>!prev.has(key(r))),changed=items.filter(r=>prev.has(key(r))&&prev.get(key(r))!==JSON.stringify(r));
+   const line=r=>'<p>'+esc(r[0])+' · '+esc(r[1])+'<br><small>'+esc(r[2])+'</small></p>';
+   out.innerHTML='<h2>Preview · '+year+'</h2><p>'+items.length+' holidays · '+added.length+' new · '+changed.length+' updated · '+removed.length+' removed · '+duplicates+' duplicates skipped</p>'+
+   (removed.length?'<h3>Will be removed</h3>'+removed.map(line).join(''):'')+'<details><summary>Review all dates</summary>'+items.map(line).join('')+'</details>'+button('publish29','Publish '+year,'primary');
+   const publish=byId('publish29');
+   publish.disabled=!removed.length&&!added.length&&!changed.length;
+   bind('publish29',async()=>{
+    if(!valid()||publish.disabled||!confirm('Replace '+year+' with '+items.length+' holidays? '+removed.length+' will be removed.'))return;
+    publish.disabled=file.disabled=read.disabled=true;
+    try{
+     const rev=await result(db.rpc('publish_dates29',{target_year:Number(year),expected,entries:items}));
+     if(!valid())return;
+     useDates29({...calendars29,[year]:{rev,items}},uid);
+     out.textContent='Published '+year+'.';file.value='';
+     if(await refresh()&&valid())notify('Important Dates published');
+    }finally{read.disabled=file.disabled=false}
+   });
+  }finally{read.disabled=file.disabled=false}
+ });
+}
+
 window.addEventListener('sd-ready-theme',applyTheme281,{once:true});
 start();
 
@@ -1282,6 +1480,7 @@ async function showRoster(v,file){
  dialog.innerHTML='<header><span></span><button type="button" autofocus>Close</button></header><div class="stage" aria-live="polite">Loading original…</div>';
  const stage=dialog.querySelector('.stage');
  dialog.querySelector('span').textContent=v.team+' · '+new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ if(v.edited29)dialog.querySelector('span').append(document.createElement('br'), 'Schedule updated. Original document may differ.');
  const y=scrollRoot282().scrollTop;
  dialog.querySelector('button').onclick=()=>dialog.close();
  dialog.onclose=()=>{dialog.remove();scrollRoot282().scrollTo(0,y)};

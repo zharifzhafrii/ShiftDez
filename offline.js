@@ -98,7 +98,7 @@ function latestOnly(){
  for(const month of new Set(state.versions.map(v=>v.month))){
   for(const team of teams)for(const v of latest(month,team)?.sources||[])active.set(v.id,v);
  }
- return [...active.values()].map(({id,month,team,full_team,rows,created_at,original_path})=>({id,month,team,full_team,rows,created_at,original_path}));
+ return [...active.values()].map(({id,month,team,full_team,rows,created_at,edited29,original_path})=>({id,month,team,full_team,rows,created_at,edited29,original_path}));
 }
 function enforceExpiry(){
  clearTimeout(expiryTimer);
@@ -140,7 +140,7 @@ async function cacheLatest(){
  if(!versions.length){savedOffline=false;failure281='No published roster to save.';await shelf.clear().catch(()=>{});return}
  for(let i=0;i<2;i++){
   try{
-   await shelf.save({time:stamp,id,versions});
+   await shelf.save({time:stamp,id,versions,dates29:calendars29,dateIssue29});
    if(closing||offline||!state.role||deviceUser()!==id)return;
    await verified281(id,stamp);
    if(closing||offline||!state.role||deviceUser()!==id)return;
@@ -172,7 +172,8 @@ async function restore281(){
  if(!shelf.valid(x,id))return stopOffline('expired');
  resetAdmin();
  state.session={user:{id}};state.role='user';state.admin=false;state.versions=x.versions;
- state.profile=readProfile();
+ useDates29(x.dates29,id);dateIssue29=!!x.dateIssue29;
+ state.profile=readProfile();state.team=teams.includes(state.profile?.team)?state.profile.team:teams[0];
  offline=true;savedOffline=true;lastSync=x.time;enforceExpiry();
  render();
 }
@@ -263,8 +264,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.8.6'))return false;
-  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.8.6');
+  if(!names.includes('shiftdez-shell-2.9'))return false;
+  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.9');
   const files=['./supabase-2.120.1.js','./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

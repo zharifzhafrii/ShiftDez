@@ -43,7 +43,7 @@ function status(code,team='Reporters'){
  if(['-','–','—'].includes(v))return {label:'No assignment',detail:'Not scheduled for this team',type:'inactive'};
  if(!v)return {label:'On Duty',detail:'Regular Duty',type:'duty'};
  if(['X','RD'].includes(v))return {label:'Off Day',detail:v==='RD'?'Rest Day':'Off Day',type:'off'};
- if(['AL','MC','CL','PH','RPH'].includes(v))return {label:codes[v],detail:v,type:'leave'};
+ if(['AL','MC','CL','PH','RPH'].includes(v))return {label:codes[v],detail:v,type:['PH','RPH'].includes(v)?'ph291':'leave'};
  if(v==='BOD')return {label:'Off Day',detail:codes.BOD,type:'off'};
  if(team==='Reporters'&&v==='DIGITAL')return {label:'Digital',detail:'Assigned to Digital Editorial',type:'transfer'};
  const dict={TR:'Training',PRN:'Election coverage',KJH:'Karnival Jom Heboh','PRN SW':'PRN SW','PRN SWAK':'PRN SWAK',...teamCodes[team]};
@@ -128,8 +128,22 @@ function fitTabs281(panel){
   if(!panel.isConnected||!pages.isConnected)return;
   const y=panel.scrollTop;
   pages.hidden=true;
+  panel.style.removeProperty('--room291');
+  const legend=panel.querySelector('.legend');
+  if(legend){
+   legend.classList.remove('two291');
+   if(legend.clientWidth<365||legend.scrollWidth>legend.clientWidth)legend.classList.add('two291');
+  }
   panel.classList.remove('tight281');
   if(panel.scrollHeight>panel.clientHeight)panel.classList.add('tight281');
+  if(panel.dataset.screen==='Home'){
+   const last=panel.lastElementChild;
+   if(last){
+    const free=panel.getBoundingClientRect().bottom-last.getBoundingClientRect().bottom-14;
+    panel.style.setProperty('--room291',Math.max(0,Math.min(16,Math.floor(free/3)))+'px');
+    if(panel.scrollHeight>panel.clientHeight)panel.style.removeProperty('--room291');
+   }
+  }
   pages.hidden=!!panel.querySelector('#edit285[open],#installHelp:not([hidden])')||panel.scrollHeight<=panel.clientHeight;
   panel.scrollTop=y;
   update();
@@ -386,6 +400,7 @@ function chooseName(team){
  }
  const list=names285(team);
  welcome('<div class="select29 names29"><small>'+esc(team)+'</small><h1>Choose Your Name</h1><input type="search" id="search" placeholder="Search name"><div class="choices" id="list29"></div></div>'+button('back','‹ Back','plain'));
+ const back=byId('back');back.parentElement.prepend(back);scrollRoot282().scrollTop=0;
  bind('back',profileView);
  const search=byId('search'),box=byId('list29');
  function paint(){
@@ -435,7 +450,7 @@ function home(){
    if(kind==='off'){next=short(day);break}
  }
  return `<p class="muted">${fmt(today)}</p>${holiday29(today,true)}<h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
- ${state.profile?`<section class="hero card"><small>Today</small><strong>${esc(s.label)}</strong>${s.detail===s.label?'':esc(s.detail)}</section>
+ ${state.profile?`<section class="hero card ${s.type==='ph291'?'heroPH291':''}"><small>Today</small><strong>${esc(s.label)}</strong>${s.detail===s.label?'':esc(s.detail)}</section>
  <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc((t.label==='On Duty'||t.detail===codes.BOD)?t.detail:t.label)}</strong></div>
  <div class="card"><small>Next off day</small><strong>${next}</strong></div></div>`:button('choose','Choose your profile','primary')}
  <h2>Today’s Team</h2>${teamSummary(today)}`;
@@ -452,7 +467,7 @@ function monthGrid(){
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
  if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
- const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
+ const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
@@ -633,7 +648,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.1<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
@@ -1391,11 +1406,99 @@ async function readDates29(file){
   throw Error('Use A1:C1001 only, without formulas or merged cells.');
  return parseDates29(XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:'',blankrows:true}),!!book.Workbook?.WBProps?.date1904);
 }
+function manage291(box,valid){
+ const importPanel=box.firstElementChild;
+ const section=document.createElement('section');section.className='card dates291';
+ box.prepend(section);
+ section.innerHTML='<h2>Manage Important Dates</h2><label for="year291">Year</label><select id="year291"></select><div id="draft291"></div>';
+ const year=byId('year291'),draft=byId('draft291');
+ const now=Number(malaysiaToday().slice(0,4));
+ for(let y=2000;y<=2099;y++)year.add(new Option(String(y),String(y),false,y===now));
+ let current='',base=[],entries=[],rev=null,busy=false,editing=false;
+ const dirty=()=>editing||JSON.stringify(entries)!==JSON.stringify(base);
+ const discard=()=>!dirty()||confirm('Discard unsaved calendar changes?');
+ byId('adminBack').addEventListener('click',e=>{if(busy||!discard())e.stopImmediatePropagation()},true);
+ function lock(value){
+  busy=value;year.disabled=value;draft.inert=value;
+  importPanel.inert=value||dirty();importPanel.hidden=dirty();
+ }
+ async function open(){
+  current=year.value;editing=false;base=[];entries=[];lock(true);
+  draft.textContent='Loading dates…';
+  try{
+   const ok=await loadDates29(deviceUser());
+   if(!valid())return;
+   if(!ok){draft.innerHTML='<p>Calendar unavailable.</p>'+button('retry291','Try again');bind('retry291',open);return}
+   const data=calendars29[current];base=data?.items||[];rev=data?.rev??null;entries=base.slice();list();
+  }finally{lock(false)}
+ }
+ year.onchange=()=>{if(!discard()){year.value=current;return}open()};
+ function list(){
+  editing=false;lock(false);
+  draft.innerHTML='<p class="note">'+entries.length+' dates · '+current+'</p>'+button('add291','+ Add Important Date','list-button')+
+   '<div id="editor291"></div><div id="rows291"></div><div id="actions291"></div>';
+  bind('add291',()=>form(-1));
+  entries.forEach((r,i)=>{
+   const b=document.createElement('button');b.className='list-button';
+   if(!base.includes(r))b.classList.add('marked291');
+   b.innerHTML='<small>'+esc(r[0].split('-').reverse().join('/'))+' · '+esc(r[2])+'</small><br>'+esc(r[1])+' ›';
+   b.onclick=()=>form(i);byId('rows291').append(b);
+  });
+  if(dirty()){
+   byId('actions291').innerHTML='<p class="marked291">Unsaved changes · '+base.filter(r=>!entries.includes(r)).length+' previous entries changed or removed</p>'+button('save291','Save Changes','primary')+button('reset291','Discard changes','plain');
+   bind('reset291',()=>{if(discard()){entries=base.slice();list()}});
+   bind('save291',save);
+  }
+ }
+ function form(i){
+  editing=true;lock(false);
+  const [d,n,c]=entries[i]||['','','Public Holiday'],p=byId('editor291');
+  for(const id of ['add291','actions291','rows291'])byId(id).hidden=true;
+  p.innerHTML='<label for="d291">Date</label><input type="date" id="d291" min="'+current+'-01-01" max="'+current+'-12-31"><label for="n291">Holiday Name</label><input maxlength="100" id="n291"><label for="c291">Category</label><select id="c291">'+categories29.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><p role="alert" id="err291"></p>'+button('apply291','Apply to draft','primary')+button('cancel291','Cancel','plain')+(i>=0?button('del291','Delete date','danger291'):'');
+  byId('d291').value=d;byId('n291').value=n;byId('c291').value=c;
+  p.scrollIntoView({block:'nearest'});
+  bind('cancel291',list);
+  bind('del291',()=>{
+   if(entries.length===1){byId('err291').textContent='Keep at least one date. Edit it or add another date first.';return}
+   if(confirm('Remove '+n+' · '+d+' from the draft?')){entries.splice(i,1);list()}
+  });
+  bind('apply291',()=>{
+   const row=['d291','n291','c291'].map(id=>byId(id).value.trim());
+   const fail=t=>byId('err291').textContent=t;
+   if(!row[0].startsWith(current+'-')||!row[1])return fail('Choose a date in '+current+' and enter a name.');
+   if(i<0&&entries.length>=800)return fail('Maximum 800 dates.');
+   if(entries.some((r,k)=>k!==i&&r[0]===row[0]&&r[1].toLowerCase()===row[1].toLowerCase()))return fail('Already listed for this date.');
+   entries[i<0?entries.length:i]=base.find(r=>JSON.stringify(r)===JSON.stringify(row))||row;
+   entries.sort((a,b)=>a[0].localeCompare(b[0]));list();
+   byId('actions291').scrollIntoView({block:'nearest'});
+  });
+ }
+ async function save(){
+  if(!valid()||busy||editing||!dirty())return;
+  const items=parseDates29([['Date','Holiday Name','Category'],...entries]).items;
+  if(items.length!==entries.length||!confirm('Publish '+items.length+' dates for '+current+' to all teams?'))return;
+  lock(true);
+  try{
+   const next=await result(db.rpc('publish_dates29',{target_year:Number(current),expected:rev,entries:items}));
+   if(!valid())return;
+   rev=next;base=items;entries=items.slice();
+   useDates29({...calendars29,[current]:{rev,items}},deviceUser());
+   byId('preview29').replaceChildren();list();lock(true);
+   notify('Important Dates saved');
+   try{await refreshing;if(valid())await refresh()}catch{notify('Saved. Refresh roster to sync.')}
+  }catch(e){
+   if(valid())byId('actions291').insertAdjacentHTML('afterbegin','<p role="alert">Save not confirmed. Reopen Important Dates to check the latest version before retrying.</p>');
+  }finally{lock(false)}
+ }
+ open();return open;
+}
+
 function datesAdmin29(box){
  const gen=security.generation,uid=state.session.user.id;
  const valid=()=>box.isConnected&&state.admin&&admin()&&adminOnline()&&!security.locked&&security.generation===gen&&Date.now()<security.until&&deviceUser()===uid;
- box.innerHTML='<section class="card"><h2>Annual calendar</h2><p>One Excel file per year. Publishing replaces that year for all teams. Only Management schedules change.</p><small>Date · Holiday Name · Category<br>'+categories29.join(' / ')+'</small><input id="calendarFile29" type="file" accept=".xlsx">'+button('read29','Read File','primary')+'<div id="preview29"></div></section>';
+ box.innerHTML='<section class="card"><h2>Import Calendar</h2><p>One Excel file per year. Publishing replaces that year for all teams. Only Management schedules change.</p><small>Date · Holiday Name · Category<br>'+categories29.join(' / ')+'</small><input id="calendarFile29" type="file" accept=".xlsx">'+button('read29','Read File','primary')+'<div id="preview29"></div></section>';
  const file=byId('calendarFile29'),read=byId('read29'),out=byId('preview29');
+ const reload291=manage291(box,valid);
  file.onchange=()=>out.replaceChildren();
  bind('read29',async()=>{
   if(!valid())return;
@@ -1415,14 +1518,14 @@ function datesAdmin29(box){
    publish.disabled=!removed.length&&!added.length&&!changed.length;
    bind('publish29',async()=>{
     if(!valid()||publish.disabled||!confirm('Replace '+year+' with '+items.length+' holidays? '+removed.length+' will be removed.'))return;
-    publish.disabled=file.disabled=read.disabled=true;
+    publish.disabled=file.disabled=read.disabled=true;box.firstElementChild.inert=true;
     try{
      const rev=await result(db.rpc('publish_dates29',{target_year:Number(year),expected,entries:items}));
      if(!valid())return;
      useDates29({...calendars29,[year]:{rev,items}},uid);
-     out.textContent='Published '+year+'.';file.value='';
+     out.textContent='Published '+year+'.';file.value='';byId('year291').value=year;await reload291();
      if(await refresh()&&valid())notify('Important Dates published');
-    }finally{read.disabled=file.disabled=false}
+    }finally{box.firstElementChild.inert=false;read.disabled=file.disabled=false}
    });
   }finally{read.disabled=file.disabled=false}
  });

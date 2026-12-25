@@ -369,3 +369,29 @@ body.light .day.holidayDay29::after{background:#456400}
 .edit29 .grid input{min-width:4rem;user-select:text;-webkit-user-select:text;font-size:16px}
 .edit29 .grid input.changed{background:#cef66b!important;color:#14200a!important}
 #withdraw29{color:#ea6060;margin-top:24px}
+:root{--holiday291:#2dd4bf;--spot291:#2dd4bf;--onPH291:#102525}
+body.light{--holiday291:#00747a;--spot291:#007f86;--onPH291:white}
+body .holiday29,body.light .holiday29,body .hero.heroPH291 strong{color:var(--holiday291);font-weight:500}
+body .day.holidayDay29::after,body.light .day.holidayDay29::after,.dot.ph291{background:var(--spot291)}
+.badge.ph291{background:var(--holiday291);color:var(--onPH291)}
+#tabContent .legend{display:flex;justify-content:safe center;flex-wrap:nowrap;gap:clamp(6px,2vw,12px);margin:12px auto 16px}
+#tabContent .legend span{white-space:nowrap;flex:none;display:flex;align-items:center}
+#tabContent .legend span:before{content:'';background:currentColor;width:9px;height:9px;border-radius:50%;margin-right:4px}
+#tabContent .legend span:nth-child(5):before{color:var(--spot291)}
+#tabContent .legend.two291{display:grid;grid-template-columns:repeat(3,max-content);gap:6px clamp(10px,5vw,30px);justify-content:center}
+#tabContent.tight281 .legend{margin:6px auto 9px}
+main.login:has(.names29){justify-content:flex-start}
+main.login:has(.names29) #back{align-self:flex-start;margin:0 0 10px;min-height:44px}
+.names29 #list29{max-height:none;overflow:visible;overscroll-behavior:auto}
+#tabContent[data-screen="Team"]:not([data-screen="Archive"]){display:block;overflow-y:auto;container-type:normal}
+#tabContent[data-screen="Team"]>.people29{max-height:none;min-height:0;overflow:visible;overscroll-behavior:auto}
+#tabContent[data-screen="Home"]>h1{padding-top:var(--room291,0px)}
+#tabContent[data-screen="Home"]>h2{padding-top:calc(2 * var(--room291,0px))}
+.dates291 input,.dates291 select{box-sizing:border-box;min-width:0;width:100%;max-width:100%;font-size:16px}
+.dates291 [hidden],#tools27>.card[hidden]{display:none!important}
+.dates291 .marked291{color:var(--accent);border-color:var(--accent)}
+.light .dates291 .marked291{color:#385810}
+.dates291 .danger291,.dates291 [role=alert]{color:#ff8787}
+.light .dates291 :is(.danger291,[role=alert]){color:#ad2020}
+.dates291 button{overflow-wrap:anywhere}
+#app:has(#tabContent) main{min-width:0} #tabContent .legend{min-width:0;max-width:100%}

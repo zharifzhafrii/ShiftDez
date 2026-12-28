@@ -338,7 +338,7 @@ body.light .day.holidayDay29::after{background:#456400}
 #tabContent[data-screen="Team"]>.card:not(.people29){padding:8px 12px}
 #tabContent[data-screen="Team"] .card .list-button{padding:7px 10px;margin:3px 0;min-height:34px}
 #tabContent[data-screen="Team"] .card:not(.people29) .row{padding-block:6px}
-#tabContent[data-screen="Team"]>[data-original]{padding:8px 12px;margin:3px 0}
+#tabContent[data-screen="Team"] [data-person]>div:first-child{min-width:0;overflow-wrap:anywhere}
 @container(max-height:590px){
  #tabContent[data-screen="Team"]>.card:not(.people29){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px}
  #tabContent[data-screen="Team"]>.card:not(.people29)>:not(button){grid-column:1/-1;margin:0;font-size:12px}

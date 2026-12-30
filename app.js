@@ -38,9 +38,13 @@ const teamCodes={
  'Digital Editorial':{D1:'07:00–16:00',D2:'15:00–00:00',D3:'12:00–21:00',E:'Editor of the day',R:'News reading',AC:'News reading',BUF:'News reading · BU/F',DBU:'News reading · D/BU',PC:'Podcast',DP:'Digital production',BCP:'Digital production',MJ:'Reporting'}
 };
 function status(code,team='Reporters'){
- const v=String(code??'').trim().toUpperCase().replace(/^LED +/,'LED');
+ const v=String(code??'').trim().toUpperCase().replace(/\s*\/\s*/g,'/').replace(/^LED +/,'LED');
  if(code==null)return {label:'No roster',detail:'No published schedule',type:'unknown'};
  if(['-','–','—'].includes(v))return {label:'No assignment',detail:'Not scheduled for this team',type:'inactive'};
+ if(v==='MDT'&&team==='Reporters')return {label:'On Duty',detail:'Mandat',type:'duty'};
+ if(v==='MOJO')return {label:'On Duty',detail:'MOJO',type:'duty'};
+ if(v==='ML')return {label:'Marriage Leave',detail:'ML',type:'leave'};
+ if(['OFF','OFF DAY','REST DAY'].includes(v))return status(v==='REST DAY'?'RD':'X',team);
  if(!v)return {label:'On Duty',detail:'Regular Duty',type:'duty'};
  if(['X','RD'].includes(v))return {label:'Off Day',detail:v==='RD'?'Rest Day':'Off Day',type:'off'};
  if(['AL','MC','CL','PH','RPH'].includes(v))return {label:codes[v],detail:v,type:['PH','RPH'].includes(v)?'ph291':'leave'};
@@ -51,14 +55,7 @@ function status(code,team='Reporters'){
  if(parts.some(p=>!Object.hasOwn(dict,p)))return {label:'Check roster',detail:v+' · Verify original',type:'review'};
  return {label:'On Duty',detail:v+' · '+parts.map(p=>dict[p]).join(' / '),type:parts.some(p=>readingCodes[team]?.includes(p))?'special':'duty'};
 }
-function staffDay(row,team,date){
- const index=Number(date.slice(-2))-1;
- const s=status(row.days[index],team);
- if(s.type!=='transfer')return s;
- const dest=latest(monthKey(date),'Digital Editorial')?.rows.find(r=>keyName(r.name)===keyName(row.name));
- const actual=status(dest?.days[index],'Digital Editorial');
- return {...actual,detail:'Digital Editorial · '+actual.detail,transferred:true};
-}
+
 function badge(s){return '<span class="badge '+s.type+'">'+esc(s.label)+'</span>'}
 const navPaths282=[
   "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
@@ -90,10 +87,10 @@ function renderTab(content){
   b.classList.toggle('active',on);
   if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
- const reset=panel.dataset.screen!==state.tab||state.tab!=='Team';
+ const reset=panel.dataset.screen!==state.tab||!['Roster','Team'].includes(state.tab);const top=panel.scrollTop;
  panel.dataset.screen=state.tab;
  panel.innerHTML=content;
- if(reset)panel.scrollTop=0;
+ panel.scrollTop=reset?0:top;
  fitTabs281(panel);
 }
 let observer281;
@@ -103,7 +100,7 @@ function fitTabs281(panel){
  byId('pages281')?.remove();
  panel.classList.remove('tight281');
  panel.onscroll=null;
- if(!['Home','Roster','Settings'].includes(state.tab))return;
+ if(!['Home','Settings'].includes(state.tab))return;
  const pages=document.createElement('div');
  pages.id='pages281';
  pages.innerHTML='<button>‹ Previous</button><small></small><button>Next ›</button>';
@@ -198,59 +195,197 @@ const keyName=name=>String(name||'').trim().replace(/\s+/g,' ').toUpperCase();
 const normal=name=>keyName(name).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 let names293={},ready293=false;
 const staffKey293=(t,n)=>t+'|'+keyName(n);
-const full293=(t,n)=>names293[staffKey293(t,n)]||normal(n);
+const full293=(t,n)=>staff294(t,n).alias||names293[key294(t,n)]||normal(n);
 const units293=['General','Putrajaya','Business','Didik','Trainee','Paid'];
 function unit293(name){
  const k=keyName(name);
  return (units293.find(u=>keyName(u)===k)||({'GENERAL DESK':'General',BIZNES:'Business',TRAINEES:'Trainee',OTHER:'',OTHERS:''})[k])??null;
 }
 function detail293(row,s,team){
- return team==='Reporters'&&s.detail==='Regular Duty'&&units293.includes(row.unit)?s.detail+' • '+row.unit:s.detail;
+ return team==='Reporters'&&s.label==='On Duty'&&!s.transferred&&unit294(row,team)?s.detail+' • '+unit294(row,team):s.detail;
 }
-async function directory293(uid){
+const label294=t=>t==='Reporters'?'Multimedia Journalist':t;
+let items294={},owner294='',stale294=false;
+// Do not match on a person's display nickname. Only use an unambiguous roster alias.
+function key294(t,n){
+ const k=staffKey293(t,n);
+ if(items294['staff|'+k]||names293[k])return k;
+ const candidate=k.replace(/ [(]T[)]$/,' (TRAINEE)');
+ if(items294['staff|'+candidate])return candidate;
+ if(items294['staff|'+k+' (TRAINEE)'])return k+' (TRAINEE)';
+ const keys=Object.keys(items294).filter(x=>x.startsWith('staff|'+t+'|')&&keyName(items294[x].short)===keyName(n)&&keyName(n));
+ return keys.length===1?keys[0].slice(6):k;
+}
+function staff294(t,n){return items294['staff|'+key294(t,n)]||{}}
+const between294=(d,a,b)=>(!a||d>=a)&&(!b||d<=b);
+const active294=(p,d)=>p.active!=='no'&&between294(d,p.start,p.end);
+const loan294=(p,d)=>p.loan&&between294(d,p.from,p.until)?p.loan:'';
+function unit294(row,t){
+ if(t!=='Reporters')return '';
+ const p=staff294(t,row.name);
+ if(p.unit)return p.unit;
+ if(/\((T|TRAINEE)\)$/i.test(row.name.trim()))return 'Trainee';
+ if(units293.includes(row.unit))return row.unit;
+ for(const v of state.versions){
+  if(v.team!==t)continue;
+  const match=v.rows.find(r=>keyName(r.name)===keyName(row.name));
+  if(units293.includes(match?.unit))return match.unit;
+ }
+ return '';
+}
+function code294(value,t,n){
+ const s=status(value,t),p=staff294(t,n);
+ const hybrid=p.hybrid==='yes'||((!p.hybrid||p.hybrid==='auto')&&t==='Digital Editorial'&&keyName(n)==='FAHMOS');
+ return hybrid&&['duty','review','special'].includes(s.type)?{type:'duty',detail:'Hybrid',label:'On Duty'}:s;
+}
+function transfer294(row,t,d){
+ const p=staff294(t,row.name),loan=loan294(p,d);
+ if(loan)return {team:loan,name:p.target||row.name};
+ if(t==='Reporters'&&keyName(row.days[+d.slice(-2)-1])==='DIGITAL')return {team:'Digital Editorial',name:row.name};
+}
+function staffDay(row,t,d){
+ const p=staff294(t,row.name),i=+d.slice(-2)-1;
+ if(!active294(p,d))return status('-');
+ const to=transfer294(row,t,d);
+ if(!to)return code294(row.days[i],t,row.name);
+ const dest=latest(monthKey(d),to.team)?.rows.find(r=>key294(to.team,r.name)===key294(to.team,to.name));
+ const actual=dest&&!active294(staff294(to.team,dest.name),d)?status('-'):code294(dest?.days[i],to.team,to.name);
+ return {...actual,detail:label294(to.team)+' · '+actual.detail,transferred:true,destination:to.team};
+}
+// Share one filtered list between the Team page and both daily totals.
+function people294(t,d){
+ const rows=latest(monthKey(d),t)?.rows||[];
+ const result=rows.filter(r=>active294(staff294(t,r.name),d)&&!transfer294(r,t,d));
+ for(const source of teams){
+  if(source===t)continue;
+  for(const r of latest(monthKey(d),source)?.rows||[]){
+   const dest=transfer294(r,source,d);
+   if(dest?.team!==t||!active294(staff294(source,r.name),d)||rows.some(x=>key294(t,x.name)===key294(t,dest.name))||result.some(x=>keyName(x.name)===keyName(dest.name)))continue;
+   result.push({name:dest.name,days:[]});
+  }
+ }
+ return result;
+}
+function events294(d){
+ return Object.entries(items294).filter(([k,e])=>k.startsWith('event|')&&(!d||e.date===d)).sort((a,b)=>(a[1].date+a[1].time).localeCompare(b[1].date+b[1].time));
+}
+function reminders294(d){
+ return events294(d).map(([,e])=>'<aside class="event294"><strong>'+esc(e.title)+'</strong><small>'+esc([e.time,e.place].filter(Boolean).join(' · '))+'</small>'+esc(e.notes)+'</aside>').join('');
+}
+async function directory293(uid,snap){
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9000);
+ const valid=()=>!closing&&!offline&&deviceUser()===uid;
  try{
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000);const data=await result(db.rpc('names293').abortSignal(ctl.signal)).finally(()=>clearTimeout(timer));
- if(!closing&&!offline&&deviceUser()===uid){names293=data||{};ready293=true}
- }catch{ready293=false}
+  const data=await result(db.rpc('read294').abortSignal(ctl.signal));
+  if(!data?.items||!data?.names)throw Error('Incomplete directory');
+  if(valid()){items294=data.items;names293=data.names;ready293=true;owner294=uid;stale294=false}
+ }catch{
+  if(!valid())return;
+  ready293=false;stale294=true;
+  if(owner294!==uid){items294=snap?.items294||{};names293=snap?.names293||{};owner294=uid}
+ }finally{clearTimeout(timer)}
+}
+async function write294(box,item,payload,extra={}){
+ const uid=deviceUser();
+ if(!ready293||uid!==owner294||!state.admin||security.locked||!adminOnline()||Date.now()>=security.until)throw Error('Refresh roster and unlock admin first');
+ box.inert=true;
+ try{
+  await result(db.rpc('write294',{item,payload,prior:items294[item]??null,...extra}));
+  if(deviceUser()!==uid||closing||offline)return;
+  if(payload)items294[item]=payload;else delete items294[item];
+  if(item.startsWith('staff|'))names293[item.slice(6)]=extra.new_name||null;
+  await cacheLatest();
+  if(box.isConnected&&state.admin&&!security.locked)notify('Saved');
+ }finally{box.inert=false}
+}
+function eventAdmin294(box,valid){
+ const section=document.createElement('section');section.className='card';box.prepend(section);
+ if(!ready293){section.textContent='Events unavailable. Refresh roster.';return}
+ function edit(id){
+  const e=items294[id]||{};
+  section.innerHTML='<h2>Events &amp; Reminders</h2><small>Visible to everyone. Does not change shifts or public holidays.</small>'+
+   ['date','title','time','place','notes'].map(k=>'<label>'+({date:'Date',title:'Event title',time:'Time (optional)',place:'Location (optional)',notes:'Notes (optional)'})[k]+'<input id="ev'+k+'" type="'+(['date','time'].includes(k)?k:'text')+'" maxlength="'+(k==='notes'?500:180)+'"></label>').join('')+
+   button('eventSave',id?'Update event':'Add event','primary')+(id?button('eventCancel','Cancel')+button('eventDelete','Delete event','danger'):'');
+  const fields=['date','title','time','place','notes'];
+  for(const k of fields)byId('ev'+k).value=e[k]||(k==='date'?malaysiaToday():'');
+  bind('eventSave',async()=>{
+   if(!valid())return;
+   const data=Object.fromEntries(fields.map(k=>[k,byId('ev'+k).value.trim()]));
+   if(!data.date||!data.title)throw Error('Enter a date and title');
+   await write294(box,id||'event|'+crypto.randomUUID(),data);
+   if(valid())edit();
+  });
+  bind('eventCancel',()=>edit());
+  bind('eventDelete',async()=>{if(valid()&&confirm('Delete '+e.title+'?')){await write294(box,id,null);if(valid())edit()}});
+  for(const [key,event] of events294()){
+   const b=document.createElement('button');b.className='list-button';b.textContent=[event.date,event.time,event.title].filter(Boolean).join(' · ')+' ›';
+   b.onclick=()=>{edit(key);section.scrollIntoView({block:'start'})};section.append(b);
+  }
+ }
+ edit();
 }
 function staffAdmin293(box){
  if(!ready293){box.textContent='Directory unavailable. Refresh roster and try again.';return}
- box.innerHTML='<section class="card"><label>Team<select id="team293"></select></label><label>Search name<input id="filter293" type="search"></label><label>Roster name<select id="short293"></select></label><label>Full name<input id="full293" maxlength="150"></label><p class="note">Applies to all months with this team and roster name. Clear to restore the short name.</p>'+button('save293','Save name','primary')+'</section>';
- const t=byId('team293'),q=byId('filter293'),n=byId('short293'),d=byId('full293'),b=byId('save293');
- let prior;
- for(const team of teams)t.add(new Option(team,team));
- function load(){
- prior=names293[staffKey293(t.value,n.value)]??null;
- d.value=prior||'';d.disabled=b.disabled=!n.value;
- }
+ box.innerHTML='<section class="card"><label>Home team<select id="team293"></select></label><label>Search<input type="search" id="find294"></label><label>Roster name<select id="short293"></select></label><div id="fields294"></div></section>';
+ const team=byId('team293'),q=byId('find294'),names=byId('short293'),form=byId('fields294');
+ for(const t of teams)team.add(new Option(label294(t),t));
  function paint(){
- n.replaceChildren(new Option('Choose a name',''));
- for(const name of names285(t.value))if(keyName(name+' '+full293(t.value,name)).includes(keyName(q.value)))n.add(new Option(normal(name),name));
- load();
+  const t=team.value,all=new Set(state.versions.filter(v=>v.team===t).flatMap(v=>v.rows.map(r=>keyName(r.name))));
+  for(const k of Object.keys(items294))if(k.startsWith('staff|'+t+'|'))all.add(k.split('|')[2]);
+  names.replaceChildren(new Option('Choose a name',''));
+  for(const n of all)if(keyName(n+' '+full293(t,n)).includes(keyName(q.value)))names.add(new Option(normal(n),n));
+  load();
  }
- t.onchange=()=>{q.value='';paint()};q.oninput=paint;n.onchange=load;paint();
- bind('save293',async()=>{
- if(!state.admin||security.locked||state.role!=='super_admin'||!adminOnline()||Date.now()>=security.until)throw Error('Admin locked');
- const k=staffKey293(t.value,n.value),value=d.value.trim();
- if(!n.value||value===(prior||''))return;
- if(!confirm(t.value+' · '+n.value+' → '+(value||normal(n.value))+'?'))return;
- box.inert=true;
- try{
- await result(db.rpc('save_name293',{team_name:t.value,short_name:n.value,display_name:value,previous_name:prior}));
- if(!box.isConnected||security.locked)return;
- names293={...names293,[k]:value||null};load();notify('Name saved');
- }finally{box.inert=false}
- });
+ function load(){
+  form.replaceChildren();
+  const t=team.value,n=names.value;if(!n)return;
+  const key=key294(t,n),p=staff294(t,n),prior=names293[key]??null;
+  const fields={short:'Alternate short name in roster',full:'Full name',alias:'Display name (optional)',unit:'Unit',active:'Active',start:'Service start',end:'Last service day',hybrid:'Hybrid',loan:'Temporary assignment',target:'Roster name in receiving team (if different)',from:'First day',until:'Last day (blank for open-ended)'};
+  const choices={unit:['',...units293],active:['yes','no'],hybrid:['auto','yes','no'],loan:['',...teams.filter(x=>x!==t)]};
+  for(const [k,label] of Object.entries(fields)){
+   const l=document.createElement('label');l.textContent=label;
+   const el=document.createElement(choices[k]?'select':'input');el.id='s294'+k;
+   if(choices[k])for(const v of choices[k])el.add(new Option(label294(v)||(k==='unit'?'From roster':'None'),v));
+   else{el.type=['start','end','from','until'].includes(k)?'date':'text';el.maxLength=k==='full'?150:180}
+   el.value=k==='full'?prior||'':p[k]??choices[k]?.[0]??'';
+   l.append(el);form.append(l);l.hidden=k==='unit'&&t!=='Reporters';
+  }
+  form.insertAdjacentHTML('beforeend','<small>Service dates are inclusive. Inactive hides all months. Hybrid Auto applies to Fahmos in Digital Editorial. Enter the receiving shift in that team’s roster.</small>'+button('save294','Save staff','primary'));
+  bind('save294',async()=>{
+   const data=Object.fromEntries(Object.keys(fields).map(k=>[k,byId('s294'+k).value.trim()]));
+   const full=data.full;delete data.full;
+   if(data.short&&(!validName(data.short)||[...names.options].some(o=>o.value&&keyName(o.value)===keyName(data.short)&&key294(t,o.value)!==key)))throw Error('Use a unique, valid short name');
+   if(!data.loan){
+    if(p.loan&&!confirm('Clear this assignment for all dates? To keep its history, cancel and enter a last day instead.'))return;
+    data.from=data.until=data.target='';
+   }
+   if(data.loan&&!data.from)throw Error('Choose a first day');
+   if(data.end&&data.start>data.end||data.until&&data.from>data.until)throw Error('Check date range');
+   if(!confirm('Save '+normal(n)+' · '+label294(t)+'?'))return;
+   await write294(box,'staff|'+key,data,{old_name:prior,new_name:full});
+   if(form.isConnected)load();
+  });
+ }
+ team.onchange=()=>{q.value='';paint()};q.oninput=paint;names.onchange=load;paint();
 }
 
-const displayName=()=>state.profile?.alias||normal(state.profile?.name)||(state.role==='super_admin'?'Mas Zharif':'');
+const displayName=()=>state.profile?.alias||(state.profile?.name?full293(state.profile.team,state.profile.name):'')||(state.role==='super_admin'?'Mas Zharif':'');
 const profileKey=()=> 'shiftly.profile.'+state.session.user.id;
 function validName(name){
  const n=keyName(name);
  return /^[\p{L}][\p{L} .’'@()-]+$/u.test(n) && !codes[n] &&
  !/^(REPORTERS?|EDITORS?|MULTIMEDIA JOURNALIST|DAY|DATE|TOTAL|BIZNES|TRAINEE|BUSINESS|PUTRAJAYA|DIDIK|TRAINEES?|PAID|DIGITAL|OTHER|NO|NAME|NAMES|BOD|TV EDITORIAL|DIGITAL EDITORIAL|CHRISTMAS|PUBLIC HOLIDAY|OFF DAY|ANNUAL LEAVE|MEDICAL LEAVE|DESK MALAM|TRAINING)$|TOTAL ON DUTY|PREPARED BY|APPROVED BY|EXECUTIVE EDITOR|ASSISTANT EDITOR/.test(n);
 }
+const snapshots294=new WeakMap();
 function latest(month,team){
+ const snapshot=state.versions;
+ let map=snapshots294.get(snapshot);
+ if(!map){map=new Map();snapshots294.set(snapshot,map)}
+ const k=month+'|'+team;
+ if(!map.has(k))map.set(k,resolveRoster294(month,team));
+ return map.get(k);
+}
+function resolveRoster294(month,team){
  const versions=state.versions.filter(v=>v.month===month);
  const first=versions.find(v=>v.team===team || (team==='TV Editorial'&&v.team==='Editors'));
  const sources=first?[first]:[];
@@ -277,8 +412,8 @@ function monthMatch(profile,v){
  const key=keyName(profile.name), exact=v.rows.find(r=>keyName(r.name)===key);
  if(exact)return exact;
  const clean=x=>keyName(x).normalize('NFC').replace(/[​﻿]/g,'');
- const target=clean(full293(profile.team,profile.name));
- const hits=v.rows.filter(r=>clean(r.name)===clean(key)||clean(full293(profile.team,r.name))===target);
+ const target=clean(names293[key294(profile.team,profile.name)]||profile.name);
+ const hits=v.rows.filter(r=>clean(r.name)===clean(key)||key294(profile.team,r.name)===key294(profile.team,key)||clean(names293[key294(profile.team,r.name)]||r.name)===target);
  const auto=hits.length===1?hits[0]:null;
  try{
  const pinned=localStorage.getItem(monthLinkKey(profile,v));
@@ -286,13 +421,18 @@ function monthMatch(profile,v){
  }catch{return auto}
 }
 function monthPicker(v,edit=false){
- if(!v?.rows.length)return '';const linked=monthMatch(state.profile,v);if(linked&&!edit)return keyName(linked.name)===keyName(state.profile.name)?'':button('changeMonth','Roster name · '+esc(linked.name)+' · Change','plain');
+ if(!v?.rows.length)return '';const linked=monthMatch(state.profile,v);if(linked&&!edit)return keyName(linked.name)===keyName(state.profile.name)?'':button('changeMonth','Roster name · '+linked.name+' · Change','plain');
  return '<section class="card"><label>Choose your name for '+esc(fmt(v.month,{month:'long',year:'numeric'}))+'<select id="monthName"><option value="">Select roster name</option>'+v.rows.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+'</option>').join('')+'</select></label>'+button('linkMonth','Use for this month','primary')+'</section>';
 }
 function duty(profile,date){
  if(profile?.team==='Management')return status([0,6].includes(parseDate(date).getDay())||events29(date).length?'X':'');
  const roster=profile&&latest(monthKey(date),profile.team);
  const row=monthMatch(profile,roster);
+ if(!row&&profile){
+  const p=staff294(profile.team,profile.name);
+  if(!active294(p,date))return status('-');
+  if(loan294(p,date))return staffDay({name:profile.name,days:[]},profile.team,date);
+ }
  if(roster&&!row)return {...status(null),label:"Check profile",detail:"Choose your name in My Roster"};
  return row?staffDay(row,profile.team,date):status(null);
 }
@@ -351,7 +491,9 @@ function access(){
    form.querySelector('button').disabled=true;
    try{
      if(!/^[0-9]{6}$/.test(form.querySelector('input').value))throw Error('Enter a six-digit code.');
-     if(!db)throw Error("Network unavailable");if(!state.session?.user.is_anonymous){
+     if(!db)throw Error("Network unavailable");
+     if(Date.now()<Number(sessionStorage.getItem('sd.pinWait294')))throw Error('Wait a moment before trying again.');
+     if(!state.session?.user.is_anonymous){
        const prior=(await result(db.auth.getSession())).session;
        if(prior?.user?.is_anonymous)state.session=prior;
        else try{
@@ -359,7 +501,11 @@ function access(){
        state.session=(await result(db.auth.signInAnonymously({options:await captcha28()}))).session;}catch(e){if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
      }
      const response=await result(db.rpc('shiftdez_code',{pin:form.querySelector('input').value,rotate:false}));
-     if(response?.startsWith('Too many attempts.')||response?.startsWith('Temporarily unavailable'))return notify(response);if(response!=='ok')throw Error(response);
+     if(response?.startsWith('Too many attempts.')||response?.startsWith('Temporarily unavailable'))return notify(response);if(response!=='ok'){
+      sessionStorage.setItem('sd.pinWait294',String(Date.now()+1800));
+      throw Error(response);
+     }
+     sessionStorage.removeItem('sd.pinWait294');
      await initialize();
    }catch(error){report(error)}
    finally{form.reset();form.querySelector('button').disabled=false}
@@ -384,7 +530,7 @@ async function loadVersions(force=false){
  localStorage.removeItem('shiftly.profile.'+uid);
  previewRun++;pageJobs.clear();resetAdmin();clearTimeout(expiryTimer);lastSync=0;savedOffline=false;await shelf.clear().catch(()=>{});
  document.querySelector(".photoView")?.close();
- state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   names293={};ready293=false;state.versions=[]; state.profile=null; state.admin=false;
+ state.official=null; state.importRows=[];state.importFile=null;confirmDraft=false;   items294={};owner294='';stale294=false;names293={};ready293=false;state.versions=[]; state.profile=null; state.admin=false;
    access();
    return false;
  }
@@ -409,7 +555,7 @@ async function loadVersions(force=false){
  const data=current.map(v=>({...v,rows:known.get(v.id)?.rows}));
  if(data.some(v=>!Array.isArray(v.rows)))throw Error('Roster changed during sync. Please refresh.');
  if(state.versions.some(v=>!data.some(d=>d.id===v.id)))document.querySelector('.photoView')?.close();
- await Promise.all([loadDates29(uid,shelf.valid(snap,uid)?snap:null),directory293(uid)]);
+ await Promise.all([loadDates29(uid,shelf.valid(snap,uid)?snap:null),directory293(uid,shelf.valid(snap,uid)?snap:null)]);
  if(closing||offline||deviceUser()!==uid)return false;
  state.versions=data;
  await cacheLatest();queuePreviews();
@@ -441,7 +587,7 @@ async function logout(){
  const id=state.session?.user?.id||deviceUser();
  if(id)localStorage.removeItem('shiftly.profile.'+id);
  document.querySelector('.photoView')?.close();
- names293={};ready293=false;state.versions=[];state.profile=null;state.official=null;state.importFile=null;app.replaceChildren();
+ items294={};owner294='';stale294=false;names293={};ready293=false;state.versions=[];state.profile=null;state.official=null;state.importFile=null;app.replaceChildren();
  const clear=shelf.clear().catch(()=>notify('Clear site data on shared devices.'));
  if(db&&navigator.onLine&&!offline)await Promise.race([db.auth.signOut({scope:'local'}).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
  localStorage.removeItem(authKey);localStorage.removeItem(authKey+'-code-verifier');
@@ -449,7 +595,7 @@ async function logout(){
 }
 function profileView(){
  const icons=["<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"20\" height=\"14\" rx=\"3\"/><path d=\"M8 7V5Q8 3 10 3H14Q16 3 16 5V7M2 12Q12 16 22 12M12 13V16\"/></svg>", "<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"3\"/><path d=\"M8 22H16M12 19V22M9 2L12 5 15 2\"/></svg>", "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><g transform=\"rotate(22 12 12)\" stroke-width=\"1.55\"><path d=\"M8 8V5.6a4 4 0 0 1 8 0V8M9.8 16l.7 6h3l.7-6\"/><rect x=\"5.4\" y=\"8\" width=\"13.2\" height=\"8\" rx=\"1.4\"/><path stroke-width=\"1.15\" d=\"M7.7 10.3h3.4M9.4 10.3v3.5M12.6 10.3l1.8 3.5 1.8-3.5\"/></g></svg>", "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4.6\" ry=\"10\"/><path d=\"M2 12H22\"/></svg>"];
- welcome('<div class="select29"><h1>Choose Your Team</h1>'+profiles29.map((t,i)=>'<button class="pick29" id="pick'+i+'">'+icons[i]+esc(t)+'<span>›</span></button>').join('')+'</div>'+button('cancel','Back','plain'));
+ welcome('<div class="select29"><h1>Choose Your Team</h1>'+profiles29.map((t,i)=>'<button class="pick29" id="pick'+i+'">'+icons[i]+esc(label294(t))+'<span>›</span></button>').join('')+'</div>'+button('cancel','Back','plain'));
  profiles29.forEach((t,i)=>bind('pick'+i,()=>chooseName(t)));
  bind('cancel',()=>state.profile||admin()?render():logout());
 }
@@ -468,7 +614,7 @@ function chooseName(team){
   return;
  }
  const list=names285(team);
- welcome('<div class="select29 names29"><small>'+esc(team)+'</small><h1>Choose Your Name</h1><input type="search" id="search" placeholder="Search name"><div class="choices" id="list29"></div></div>'+button('back','‹ Back','plain'));
+ welcome('<div class="select29 names29"><small>'+esc(label294(team))+'</small><h1>Choose Your Name</h1><input type="search" id="search" placeholder="Search name"><div class="choices" id="list29"></div></div>'+button('back','‹ Back','plain'));
  const back=byId('back');back.parentElement.prepend(back);scrollRoot282().scrollTop=0;
  bind('back',profileView);
  const search=byId('search'),box=byId('list29');
@@ -490,20 +636,20 @@ function teamSummary(date){
  const roster=latest(monthKey(date),team);
  let count=0,review=0;
  if(!roster?.rows.length)complete=false;
- for(const row of roster?.rows||[]){
+ for(const row of people294(team,date)){
  const s=staffDay(row,team,date);
  if(['review','unknown'].includes(s.type)){review++;complete=false}
  if(s.label!=='On Duty'||s.transferred)continue;
- count++;const id=keyName(row.name);
+ const id=keyName(names293[key294(team,row.name)]||key294(team,row.name).slice(team.length+1));if(!seen.has(id))count++;
  if(seen.has(id))duplicates.add(id);
  seen.add(id);
  }
- return '<button class="list-button" id="show'+index+'"><span>'+team+'</span><b>'+(!roster?.rows.length?'No roster':count+(review?' + '+review+' to check':''))+' ›</b></button>';
+ return '<button class="list-button" id="show'+index+'"><span>'+label294(team)+'</span><b>'+(!roster?.rows.length?'No roster':count+(review?'<small>'+review+' to check</small>':''))+' ›</b></button>';
  });
- return '<div class="card"><h2>On duty · '+fmt(date,{day:'numeric',month:'short'})+'</h2>'+lines.join('')+'<div class="row">Total On Duty <strong>'+seen.size+'</strong></div>'+(!complete?'<small>Partial count · check missing rosters or codes.</small>':'')+(duplicates.size?'<p>Counted once · '+esc([...duplicates].map(normal).join(', '))+'</p>':'')+'</div>';
+ return '<div class="card summary294">'+(state.tab==='Team'?'':'<h2>On duty · '+fmt(date,{day:'numeric',month:'short'})+'</h2>')+lines.join('')+'<div class="row">Total On Duty <strong>'+seen.size+'</strong></div>'+(!complete?'<small>Partial count · check missing rosters or codes.</small>':'')+(duplicates.size?'<p>Counted once · '+esc([...duplicates].map(normal).join(', '))+'</p>':'')+'</div>';
 }
 function originals(v){
- return v?.sources.filter(hasDoc).map(r=>`<button class="list-button" data-original="${esc(r.id)}">View Original Roster ${v.sources.length>1?'· '+esc(r.team):''}</button>`).join('')||'';
+ return v?.sources.filter(hasDoc).map(r=>`<button class="list-button" data-original="${esc(r.id)}">View Original Roster ${v.sources.length>1?'· '+esc(label294(r.team)):''}</button>`).join('')||'';
 }
 function home(){
  const today=malaysiaToday(), tomorrow=shiftDate(today,1);
@@ -518,7 +664,7 @@ function home(){
    if(['review','unknown'].includes(kind))break;
    if(kind==='off'){next=short(day);break}
  }
- return `<p class="muted">${fmt(today)}</p>${holiday29(today,true)}<h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
+ return `<p class="muted">${fmt(today)}</p>${holiday29(today,true)}${reminders294(today)}<h1>Good ${greeting}${displayName()?', '+esc(displayName()):''}.</h1>
  ${state.profile?`<section class="hero card ${s.type==='ph291'?'heroPH291':''}"><small>Today</small><strong>${esc(s.label)}</strong>${s.detail===s.label?'':esc(s.detail)}</section>
  <div class="stats"><div class="card"><small>Tomorrow · ${short(tomorrow)}</small><strong>${esc((t.label==='On Duty'||t.detail===codes.BOD)?t.detail:t.label)}</strong></div>
  <div class="card"><small>Next off day</small><strong>${next}</strong></div></div>`:button('choose','Choose your profile','primary')}
@@ -528,26 +674,29 @@ function home(){
 function monthGrid(){
  const month=monthKey(state.date),offset=(parseDate(month).getDay()+6)%7;
  let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<div class="weekday">'+d+'</div>').join('')+'<span></span>'.repeat(offset);
- for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);cells+='<button class="day '+(day===state.date?'selected':'')+(events29(day).length?' holidayDay29':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label)+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
+ for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);cells+='<button class="day '+(day===state.date?'selected':'')+(events294(day).length?' eventDay294':'')+(events29(day).length?' holidayDay29':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label+' '+events294(day).map(([,e])=>e.title).join(' '))+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
  const s=duty(state.profile,state.date);
- return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small>'+holiday29(state.date)+'<div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>';
+ return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small>'+holiday29(state.date)+reminders294(state.date)+'<div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>';
 }
 
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
  if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
- const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthPicker(v)+monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
+ const dest=duty(state.profile,state.date).destination;
+ const doc=dest?latest(monthKey(state.date),dest):v;
+ return monthGrid()+'<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span class="eventKey294">Event</span><span>Check roster</span></div>'+
+ (state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(doc))+(dest?'':monthPicker(v));
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
- const people=v?.rows.map(row=>{
+ const people=people294(state.team,state.date).map(row=>{
    const raw=staffDay(row,state.team,state.date);const s=raw.transferred?{...raw,label:'Digital'}:raw;
    return `<div class="row" data-person="${esc((row.name+' '+full293(state.team,row.name)).toLowerCase())}" data-duty="${s.label==='On Duty'}"><div><strong>${esc(full293(state.team,row.name))}</strong><br><small>${esc(detail293(row,s,state.team))}</small></div>${badge(s)}</div>`;
  }).join('');
  return `<h1>Who’s On Duty</h1>
  <div class="controls">${button('prevDay','‹')}<input id="teamDate" type="date" value="${state.date}">${button('nextDay','›')}</div>
- ${holiday29(state.date)}${teamSummary(state.date)}
- <h2>${state.team}</h2><input type="search" id="teamSearch" placeholder="Search name">
+ ${holiday29(state.date)}${reminders294(state.date)}${teamSummary(state.date)}
+ <h2>${label294(state.team)}</h2><input type="search" id="teamSearch" placeholder="Search name">
  <label class="tick27"><input type="checkbox" id="only"> On duty only</label>
  <div class="card people29">${people||'No roster'}</div>${originals(v)}`;
 }
@@ -624,7 +773,7 @@ function archiveMarkup(){
    const sources=roster?.sources||[];
    const files=sources.filter(hasDoc);
    const label=files.length?'Updated '+esc(new Date(Math.max(...sources.map(v=>Date.parse(v.created_at)))).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):roster?'Original unavailable':'Not published';
-   const body='<span>'+esc(team)+'<small>'+label+'</small></span>';
+   const body='<span>'+esc(label294(team))+'<small>'+label+'</small></span>';
    if(files.length>1)return '<details class="archiveRow"><summary>'+body+'</summary>'+originals({sources:files})+'</details>';
    return '<button class="archiveRow" '+(files.length?'data-original="'+esc(files[0].id)+'"':'disabled')+'>'+body+(files.length?'<b aria-hidden="true">›</b>':'')+'</button>';
   }).join('');
@@ -709,7 +858,7 @@ function settings(){
  return `<div class="prefs"><h1>Settings</h1><section>
  <details id="edit285"><summary class="srow">${icon('profile')}Edit Profile<span aria-hidden="true">›</span></summary><div class="fields">
  <label for="display">Display Name</label><input maxlength="50" id="display">
- <label for="team285">Choose Your Team</label><select id="team285">${profiles29.map(t=>'<option>'+esc(t)+'</option>').join('')}</select>
+ <label for="team285">Choose Your Team</label><select id="team285">${profiles29.map(t=>'<option value="'+esc(t)+'">'+esc(label294(t))+'</option>').join('')}</select>
  <label for="search285">Search name</label><input type="search" id="search285" autocomplete="off" placeholder="Search name">
  <div id="names285" hidden></div><small id="selected285" role="status"></small>
  ${button('saveName','Save','primary')}</div></details>
@@ -717,13 +866,13 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.3.1<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
  if(state.admin&&admin())return adminView();
  const views={Home:home,Roster:roster,Team:teamView,Settings:settings,Archive:archiveMarkup};
- renderTab(offlineNote(state.tab)+views[state.tab]());
+ renderTab(offlineNote(state.tab)+(stale294?'<small>Staff and events could not sync. Refresh roster.</small>':'')+views[state.tab]());
  offlineReadiness();
  bind('installApp',async()=>{if(!installEvent){const help=byId('installHelp');help.hidden=!help.hidden;return}const ev=installEvent;installEvent=null;await ev.prompt()});
  bind('checkUpdate',async()=>{const reg=await navigator.serviceWorker?.getRegistration();if(!reg)return notify('Updates unavailable');await reg.update();if(reg.waiting)offerUpdate(reg.waiting);else notify(reg.installing?'Downloading update…':'No new version found')});
@@ -796,7 +945,8 @@ function matrixRows(matrix,count){
    rows.push({name,...(state.importTeam==='Reporters'?{unit}:{}),days:Array.from({length:count},(_,j)=>String(raw[best.pos+j]??'').trim())});
  }
  if(!rows.length)throw new Error('No staff rows detected. Add rows manually.');
- if(state.importTeam==='Reporters')for(const row of rows)row.unit??=grouped?'General':'';
+ if(new Set(rows.map(r=>keyName(r.name))).size!==rows.length)throw Error('Duplicate roster name. Check the spreadsheet.');
+ if(state.importTeam==='Reporters')for(const row of rows)row.unit=/\((T|TRAINEE)\)$/i.test(row.name)?'Trainee':row.unit??(grouped?'General':'');
  return rows;
 }
 // Convert positioned words into an approximate day grid. Always review and correct merged cells.
@@ -862,7 +1012,12 @@ async function extract(file,month){
        const {s,e}=merge;
        if(s.r!==e.r || e.c-s.c>31)continue;
        const value=sheet[XLSX.utils.encode_cell(s)];
+       if(value&&s.c>0&&s.r>=1&&e.c>bounds.e.c)throw Error('Merged cells extend beyond the sheet. Check the source.');
        if(!value || !s.c || s.r<1)continue;
+       for(let c=s.c+1;c<=e.c;c++){
+         const other=sheet[XLSX.utils.encode_cell({r:s.r,c})];
+         if(other?.v!=null&&String(other.v).trim()&&other.v!==value.v)throw Error('Conflicting merged shifts at '+XLSX.utils.encode_cell(s));
+       }
        for(let c=s.c+1;c<=e.c;c++)sheet[XLSX.utils.encode_cell({r:s.r,c})]=value;
      }
      try{return matrixRows(XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false}),count)}
@@ -1091,7 +1246,7 @@ async function showGuard28(box){
 function editGrid29(box,v){
  const changes=new Map(),history=[];
  const allowed=teams.includes(v.team)&&v.full_team&&latest(v.month,v.team)?.sources.length===1;
- box.innerHTML='<section class="card"><h2>'+esc(v.team)+' · '+esc(v.month.slice(0,7))+'</h2>'+
+ box.innerHTML='<section class="card"><h2>'+esc(label294(v.team))+' · '+esc(v.month.slice(0,7))+'</h2>'+
  (hasDoc(v)?button('view29','View Original Roster'):'')+
  (allowed?'<h3>Edit Roster</h3><p class="note">Type directly in a cell. Blank = Regular Duty. Unknown codes show Check Roster. The original document stays unchanged.</p><div class="scroll edit29"><table class="grid"><thead><tr><th>Name</th>'+Array.from({length:daysIn(v.month)},(_,j)=>'<th>'+(j+1)+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><p id="count29" class="note" aria-live="polite"></p><div class="controls">'+button('undo29','Undo')+button('save29','Save Changes','primary')+'</div>':'<p>Import a combined roster first.</p>')+
  button('cancelEdit29','Back to rosters','plain')+'</section>'+(allowed&&state.role==='super_admin'?button('withdraw29','Delete Roster','plain'):'');
@@ -1103,7 +1258,7 @@ function editGrid29(box,v){
  if(!allowed)return;
  const body=box.querySelector('tbody'),save=byId('save29'),undo=byId('undo29'),del=byId('withdraw29');
  function sync(){
-  const review=[...changes.values()].filter(([i,j,x])=>status(x,v.team).type==='review').length;
+  const review=[...changes.values()].filter(([i,j,x])=>code294(x,v.team,v.rows[i].name).type==='review').length;
   byId('count29').textContent=changes.size+' changes · '+review+' to check'+(changes.size>500?' · Maximum 500 per save':'');
   save.disabled=!changes.size||changes.size>500;undo.disabled=!history.length;if(del)del.disabled=!!changes.size;
  }
@@ -1128,7 +1283,7 @@ function editGrid29(box,v){
  async function commit(withdraw){
   const edits=[...changes.values()];
   if(!withdraw&&edits.some(([, ,x])=>/[?<>\x00-\x1f]/.test(x)))return notify('Check the codes. Remove ?, < or >.');
-  if(!confirm((withdraw?'Remove this month and all its revisions from the app?':('Save '+edits.length+' changes?'))+' '+v.team+' · '+v.month.slice(0,7)))return;
+  if(!confirm((withdraw?'Remove this month and all its revisions from the app?':('Save '+edits.length+' changes?'))+' '+label294(v.team)+' · '+v.month.slice(0,7)))return;
   box.inert=true;
   try{
    if(withdraw&&!await fresh27('Confirm roster removal'))return;
@@ -1150,7 +1305,7 @@ function adminView(){
  const owner=state.role==='super_admin',page=security.page;
  if(['import','code','members'].includes(page))return adminForm();
  const actions=[['import','Import Roster'],['manage','Manage Rosters'],['dates29','Important Dates'],['security','Security Settings']];
- if(owner)actions.push(['staff293','Edit Staff Names'],['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
+ if(owner)actions.push(['staff293','Staff Management'],['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
  const title=actions.find(a=>a[0]===page)?.[1]||'Admin Access';
  app.innerHTML='<main class="admin27"><div class="controls">'+button('adminBack','‹ Back')+'<small>'+(owner?'Super Admin':'Admin')+'</small></div><h1>'+title+'</h1><div id="tools27"></div>'+button('lock27','Lock Admin Access','plain')+'</main>';
  const box=byId('tools27');
@@ -1167,7 +1322,7 @@ function adminView(){
   bind('backup27',async()=>{if(await authenticate27('Backup','backup'))notify('Backup verified')});
  }else if(page==='manage'){
   const items=latestOnly().sort((a,b)=>b.month.localeCompare(a.month));
-  box.innerHTML=items.map((v,i)=>button('edit27'+i,v.team+' · '+v.month.slice(0,7)+'  ›','list-button')).join('')||'<p>No rosters yet.</p>';
+  box.innerHTML=items.map((v,i)=>button('edit27'+i,label294(v.team)+' · '+v.month.slice(0,7)+'  ›','list-button')).join('')||'<p>No rosters yet.</p>';
   items.forEach((v,i)=>bind('edit27'+i,()=>editGrid29(box,v)));
  }else if(owner&&['audit','sessions'].includes(page)){
   box.textContent='Loading…';
@@ -1195,7 +1350,7 @@ function adminForm(){
  const reporter293=state.importTeam==='Reporters';
  const cell293=(r,i)=>reporter293?'<td><select aria-label="Unit" style="min-width:115px" data-row="'+i+'" data-field="unit">'+['',...units293].map(u=>'<option value="'+u+'"'+(u===r.unit?' selected':'')+'>'+(u||'None')+'</option>').join('')+'</select></td>':'';
  let grid='<div class="scroll"><table class="grid"><thead><tr><th>Name</th>'+(reporter293?'<th>Unit</th>':'')+Array.from({length:count},(_,i)=>'<th>'+ (i+1)+'</th>').join('')+'<th>Remove</th></tr></thead><tbody>'+state.importRows.map((r,i)=>'<tr><td><input data-row="'+i+'" data-field="name" value="'+esc(r.name)+'"></td>'+cell293(r,i)+Array.from({length:count},(_,j)=>'<td><input data-row="'+i+'" data-field="'+j+'" value="'+esc(r.days[j]??'')+'"></td>').join('')+'<td><button data-remove="'+i+'">×</button></td></tr>').join('')+'</tbody></table></div>';
- app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label for="month">Month</label><div class="month27"><span>'+esc(new Date(state.importMonth+'-01T12:00:00Z').toLocaleString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}))+'</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><input id="month" type="month" value="'+state.importMonth+'"></div><label>Team</label><select id="importTeam">'+teams.map(t=>'<option '+(t===state.importTeam?'selected':'')+'>'+t+'</option>').join('')+'</select><label>System data (Excel)</label><input id="file" type="file" accept=".xlsx,.xls"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><label>Original roster (PDF, JPEG, PNG)</label><input type="file" id="official" accept=".pdf,.jpg,.jpeg,.png"><p class="note">'+esc(state.official?.name||'Select the official document for everyone to view.')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. Only the original document appears in the archive.</p>'+checks()+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open original')+'</div><label class="tick27"><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have verified all names, dates and duty codes against the original roster.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
+ app.innerHTML='<main><div class="controls">'+button('back','‹ Back')+'<small>'+esc(state.role)+'</small></div><h1>Admin Access</h1><div class="card"><h2>Import roster</h2><label for="month">Month</label><div class="month27"><span>'+esc(new Date(state.importMonth+'-01T12:00:00Z').toLocaleString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}))+'</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg><input id="month" type="month" value="'+state.importMonth+'"></div><label>Team</label><select id="importTeam">'+teams.map(t=>'<option value="'+t+'" '+(t===state.importTeam?'selected':'')+'>'+label294(t)+'</option>').join('')+'</select><label>System data (Excel)</label><input id="file" type="file" accept=".xlsx,.xls"><p class="note" id="sourceName">'+esc(state.importFile?.name||'')+'</p><label>Original roster (PDF, JPEG, PNG)</label><input type="file" id="official" accept=".pdf,.jpg,.jpeg,.png"><p class="note">'+esc(state.official?.name||'Select the official document for everyone to view.')+'</p><div class="controls">'+button('import','Read file')+button('existing','Load current')+'</div><p class="note">Remove ? markers after correcting the affected dates. Review every cell against the official schedule. Blank cells mean regular duty. Merged ranges, multiple units, and recognition errors require manual correction. Only the original document appears in the archive.</p>'+checks()+grid+'<div class="controls">'+button('add','+ Add row')+button('previewSource','Open original')+'</div><label class="tick27"><input type="checkbox" id="verified" style="width:auto" '+(confirmDraft?'checked':'')+'> I have verified all names, dates and duty codes against the original roster.</label>'+button('publish','Publish Roster','primary')+'</div>'+ (state.role==='super_admin'?'<div class="card"><h2>Manage admins</h2><p class="note">Create the account in Supabase Authentication first. Enter its email below to assign access.</p><label>Email</label><input id="memberEmail" type="email"><label>Role</label><select id="memberRole"><option value="admin">Admin</option><option value="remove">Remove access</option></select><br><br>'+button('grant','Save access','primary')+'</div>':'')+'<p class="footer">Developed by MZZAD</p></main>';
  installOwnerControls();
  const root=app.querySelector('main');root.classList.add('admin27');
  const panels=root.querySelectorAll(':scope > .card');
@@ -1232,7 +1387,7 @@ function adminForm(){
    const month=Array.from(new Set(state.versions.map(v=>v.month))).sort().reverse().find(m=>latest(m,team));
    if(!month)continue;
    for(const row of latest(month,team).rows){
-    select.add(new Option(normal(row.name)+' · '+team,String(choices.length)));
+    select.add(new Option(normal(row.name)+' · '+label294(team),String(choices.length)));
     choices.push({team,name:keyName(row.name)});
    }
   }
@@ -1241,14 +1396,14 @@ function adminForm(){
  bind('grant',async()=>{if(offline||!navigator.onLine||await result(db.rpc('shiftly_role'))!=='super_admin')throw Error('Owner access required');const email=byId('memberEmail').value.trim();if(!email||!email.includes('@'))throw new Error('Enter a valid email');const role=byId('memberRole').value;
   const person=choices[byId('assignPerson').value];
   if(role==='admin'&&!person)return notify('Choose a roster profile first.');
-  const title=role==='remove'?'Remove access for '+email:'Grant admin to '+email+' as '+normal(person.name)+' ('+person.team+')';
+  const title=role==='remove'?'Remove access for '+email:'Grant admin to '+email+' as '+normal(person.name)+' ('+label294(person.team)+')';
   if(!await fresh27(title+'?'))return;
   const {error}=role==='remove'?await db.rpc('set_shiftly_member',{target_email:email,target_role:role}):
    await db.rpc('assign281',{target_email:email,roster_team:person.team,roster_name:person.name});
   if(error)throw error;
   byId('memberEmail').value='';byId('assignPerson').value='';notify('Access updated');
  });
- bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),...(state.importTeam==='Reporters'&&units293.includes(r.unit)?{unit:r.unit}:{}),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(rows.length>500||new Blob([JSON.stringify(rows)]).size>950000)throw Error("Roster is too large.");if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>keyName(r.name))).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+state.importTeam+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
+ bind('publish',async()=>{if(offline||!navigator.onLine||!['admin','super_admin'].includes(await result(db.rpc('shiftly_role'))))throw Error('Admin access required');if(state.importRows.some(row=>row.days.some(code=>String(code).includes("?"))))throw new Error("Resolve all ? cells against the original before publishing.");if(!state.official)throw Error('Attach the original roster first.');validateFile(state.official,state.importMonth,state.importTeam);await checkFile(state.official,state.official.name);if(state.importFile)validateFile(state.importFile,state.importMonth,state.importTeam);if(checks()&&!confirm('Unverified codes remain. Publish with partial counts and Check roster labels?'))return;if(!confirmDraft)throw new Error('Review and confirm the draft first');const rows=state.importRows.map(r=>({name:r.name.trim(),...(state.importTeam==='Reporters'&&units293.includes(r.unit)?{unit:r.unit}:{}),days:Array.from({length:count},(_,i)=>String(r.days[i]??'').trim())}));if(rows.length>500||new Blob([JSON.stringify(rows)]).size>950000)throw Error("Roster is too large.");if(!rows.length||rows.some(r=>!validName(r.name))||new Set(rows.map(r=>keyName(r.name))).size!==rows.length)throw new Error('Each row must have a unique staff name');if(!confirm('Publish '+rows.length+' names for '+label294(state.importTeam)+' ('+state.importMonth+')?'))return; const b=byId('publish');b.closest('.card').inert=true;b.disabled=true;let path=null;try{
   if(!await result(db.rpc('writable28')))throw Error('Publishing paused. Check Security Settings.');
   if(!state.admin||security.locked||Date.now()>=security.until||!b.isConnected)throw Error('Admin session locked');
   if(state.official){const file=state.official;if(file.size>20*1024*1024)throw new Error('Original file exceeds 20 MB');path=state.session.user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120);const upload=await db.storage.from('shiftly-originals').upload(path,file,{contentType:({pdf:'application/pdf',jpeg:'image/jpeg',jpg:'image/jpeg',png:'image/png'})[path.split('.').pop().toLowerCase()],upsert:false});if(upload.error){path=null;throw upload.error}if(!b.isConnected||security.locked||!state.admin||Date.now()>=security.until)throw Error('Admin session locked');}
@@ -1301,11 +1456,11 @@ async function sync(){
  if(updating||state.admin||!state.role||!document.querySelector('nav')||document.hidden)return;
  updating=true;
  try{
-   const prevNames=JSON.stringify(names293),prevCalendar=dateStamp29,prevIssue=dateIssue29,prevDay=state.day29;
+   const prevNames=JSON.stringify([names293,items294,stale294]),prevCalendar=dateStamp29,prevIssue=dateIssue29,prevDay=state.day29;
    const previous=state.versions.map(v=>v.id).join(',');
    const role=state.role;
    if(await refresh()&&!state.admin&&document.querySelector('nav')&&
-      (prevNames!==JSON.stringify(names293)||prevCalendar!==dateStamp29||prevIssue!==dateIssue29||prevDay!==malaysiaToday()||role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
+      (prevNames!==JSON.stringify([names293,items294,stale294])||prevCalendar!==dateStamp29||prevIssue!==dateIssue29||prevDay!==malaysiaToday()||role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
  }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
@@ -1395,12 +1550,12 @@ function validateFile(file,month,team){
  const ms='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
  const expected=m?(m[2].length===2?'20':'')+m[2]+'-'+String(ms.indexOf(({mei:'may',ogo:'aug',okt:'oct',dis:'dec'})[m[1]]||m[1])+1).padStart(2,'0'):numeric?numeric[1]+'-'+numeric[2]:null;
  if(expected&&expected!==month)throw Error('File month '+expected+' does not match '+month);
- const found=teams.find(t=>name.startsWith(t.toLowerCase().replaceAll(' ','_')));
- if(found&&team!==found)throw Error('Select '+found+' for this file.');
+ const found=/^(multimedia[ _-]journalist|mj)[ _-]/.test(name)?'Reporters':teams.find(t=>name.startsWith(t.toLowerCase().replaceAll(' ','_')));
+ if(found&&team!==found)throw Error('Select '+label294(found)+' for this file.');
 }
 function checks(){
  const issues=[];
- state.importRows.forEach(r=>r.days.forEach((v,i)=>{if(status(v,state.importTeam).type==='review')issues.push(r.name+' · '+(i+1)+' · '+v)}));
+ state.importRows.forEach(r=>r.days.forEach((v,i)=>{if(code294(v,state.importTeam,r.name).type==='review')issues.push(r.name+' · '+(i+1)+' · '+v)}));
  return issues.length?'<details class="card"><summary>Check original · '+issues.length+' cells</summary><p>Unverified codes are excluded from confirmed counts.</p>'+issues.map(x=>'<p>'+esc(x)+'</p>').join('')+'</details>':'';
 }
 
@@ -1583,7 +1738,7 @@ function datesAdmin29(box){
  const valid=()=>box.isConnected&&state.admin&&admin()&&adminOnline()&&!security.locked&&security.generation===gen&&Date.now()<security.until&&deviceUser()===uid;
  box.innerHTML='<section class="card"><h2>Import Calendar</h2><p>One Excel file per year. Publishing replaces that year for all teams. Only Management schedules change.</p><small>Date · Holiday Name · Category<br>'+categories29.join(' / ')+'</small><input id="calendarFile29" type="file" accept=".xlsx">'+button('read29','Read File','primary')+'<div id="preview29"></div></section>';
  const file=byId('calendarFile29'),read=byId('read29'),out=byId('preview29');
- const reload291=manage291(box,valid);
+ const reload291=manage291(box,valid);eventAdmin294(box,valid);
  file.onchange=()=>out.replaceChildren();
  bind('read29',async()=>{
   if(!valid())return;
@@ -1667,7 +1822,7 @@ async function showRoster(v,file){
  dialog.setAttribute('aria-label','Original roster');
  dialog.innerHTML='<header><span></span><button type="button" autofocus>Close</button></header><div class="stage" aria-live="polite">Loading original…</div>';
  const stage=dialog.querySelector('.stage');
- dialog.querySelector('span').textContent=v.team+' · '+new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ dialog.querySelector('span').textContent=label294(v.team)+' · '+new Date(v.month+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
  if(v.edited29)dialog.querySelector('span').append(document.createElement('br'), 'Schedule updated. Original document may differ.');
  const y=scrollRoot282().scrollTop;
  dialog.querySelector('button').onclick=()=>dialog.close();

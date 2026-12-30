@@ -334,7 +334,7 @@ body.light .day.holidayDay29::after{background:#456400}
 #tabContent[data-screen="Team"]>*{flex:none}
 #tabContent[data-screen="Team"]>.people29{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-block:4px}
 .people29 [hidden]{display:none!important}
-#tabContent[data-screen="Team"] :is(h1,h2,.controls,.card,.tick27,#teamSearch){margin-block:3px 5px}
+#tabContent[data-screen="Team"] :where(h1,h2,.controls,.card,.tick27,#teamSearch){margin-block:3px 5px}
 #tabContent[data-screen="Team"]>.card:not(.people29){padding:8px 12px}
 #tabContent[data-screen="Team"] .card .list-button{padding:7px 10px;margin:3px 0;min-height:34px}
 #tabContent[data-screen="Team"] .card:not(.people29) .row{padding-block:6px}
@@ -411,3 +411,37 @@ main.login:has(.names29) #back{align-self:flex-start;margin:0 0 10px;min-height:
   padding: 10px 13px;
 }
 #tabContent[data-screen="Team"] > .card:not(.people29) > .row { padding-block: 7px 5px }
+
+/* 2.9.4. Let longer days scroll without resizing the calendar. */
+:root{--event294:#84b7ff}
+body.light{--event294:#165bb6}
+#tabContent[data-screen="Roster"]:not([data-screen="Archive"]){overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none}
+#tabContent[data-screen="Roster"] .calendar{grid-template-columns:repeat(7,minmax(0,1fr))}
+#tabContent[data-screen="Roster"] .day{height:clamp(44px,5svh,52px);min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;line-height:1.16;min-width:0}
+#tabContent .day .dot{margin:0;flex:none}
+.day.eventDay294{position:relative}
+.day.eventDay294::before{position:absolute;content:"";top:3px;left:3px;width:5px;height:5px;border-radius:50%;background:var(--event294)}
+#tabContent[data-screen="Roster"] .legend{display:flex;flex-wrap:wrap;gap:7px 11px;justify-content:center}
+#tabContent .legend .eventKey294:before{color:var(--event294)}
+.event294{padding:6px 10px;margin:10px 0;border-inline-start:3px solid var(--event294);font-size:14px;overflow-wrap:anywhere}
+.event294 strong,.event294 small{display:block}
+.event294 strong{color:var(--event294)}
+#tabContent[data-screen="Roster"]>.list-button{width:100%;margin-inline:0;box-sizing:border-box}
+#changeMonth{font-size:14px;color:var(--muted)}
+#tabContent[data-screen="Team"]>h1{margin-bottom:12px}
+#tabContent[data-screen="Team"]>.controls{margin:0 0 16px}
+#tabContent[data-screen="Team"]>.controls>*{height:46px;min-width:0;padding-block:0}
+#tabContent[data-screen="Team"]>.card.summary294:has(>.list-button){margin:0 0 24px;display:block;padding:3px 16px 12px}
+#tabContent[data-screen="Team"]>.summary294.card>.list-button{display:flex;flex-direction:row;gap:10px;justify-content:space-between;align-items:center;padding:13px 0;min-height:51px;background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
+#tabContent[data-screen="Team"]>.summary294.card>.list-button:active{background:var(--bg)}
+.summary294 b{flex:none;text-align:right}
+.summary294 b small{display:inline-block;font-size:12px;margin:0 0 0 6px;color:var(--muted);font-weight:400}
+#tabContent[data-screen="Team"]>.summary294.card:not(.people29)>.row{padding:13px 0 7px}
+#tabContent[data-screen="Team"]>h2{margin:24px 0 12px}
+#tabContent[data-screen="Team"]>#teamSearch{margin:0}
+#tabContent[data-screen="Team"]>.tick27{margin:12px 0 16px}
+#tabContent[data-screen="Team"] .people29 [data-person]{gap:10px;padding:16px 0}
+#tabContent [data-person][hidden],#fields294 [hidden]{display:none!important}
+#tabContent [data-person] small{display:inline-block;line-height:1.45;margin-top:4px}
+#tabContent .row .badge{max-width:48%;white-space:normal;text-align:center}
+#tools27 input,#tools27 select{min-width:0;max-width:100%}

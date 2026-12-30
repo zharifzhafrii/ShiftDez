@@ -216,7 +216,13 @@ function key294(t,n){
  const keys=Object.keys(items294).filter(x=>x.startsWith('staff|'+t+'|')&&keyName(items294[x].short)===keyName(n)&&keyName(n));
  return keys.length===1?keys[0].slice(6):k;
 }
-function staff294(t,n){return items294['staff|'+key294(t,n)]||{}}
+function staff294(t,n){
+ const key=key294(t,n),p=items294['staff|'+key]||{};
+ if(t!=='Reporters')return p;
+ if(/^YUSRINA( [(](T|TRAINEE)[)])?$/.test(keyName(n))&&!p.end)return {...p,end:'2027-01-22'};
+ if(keyName(n)==='IZABELLE'&&!p.unit)return {...p,unit:'Business'};
+ return p;
+}
 const between294=(d,a,b)=>(!a||d>=a)&&(!b||d<=b);
 const active294=(p,d)=>p.active!=='no'&&between294(d,p.start,p.end);
 const loan294=(p,d)=>p.loan&&between294(d,p.from,p.until)?p.loan:'';
@@ -241,6 +247,10 @@ function code294(value,t,n){
 function transfer294(row,t,d){
  const p=staff294(t,row.name),loan=loan294(p,d);
  if(loan)return {team:loan,name:p.target||row.name};
+ if(t==='Reporters'&&!p.loan&&/^ZULFAK[H]?RI$/.test(keyName(row.name))){
+  const matches=latest(monthKey(d),'Digital Editorial')?.rows.filter(r=>/^ZULFAK[H]?RI$/.test(keyName(r.name)))||[];
+  if(matches.length===1)return {team:'Digital Editorial',name:matches[0].name};
+ }
  if(t==='Reporters'&&keyName(row.days[+d.slice(-2)-1])==='DIGITAL')return {team:'Digital Editorial',name:row.name};
 }
 function staffDay(row,t,d){
@@ -420,10 +430,6 @@ function monthMatch(profile,v){
  return (pinned&&v.rows.find(r=>keyName(r.name)===pinned))||auto;
  }catch{return auto}
 }
-function monthPicker(v,edit=false){
- if(!v?.rows.length)return '';const linked=monthMatch(state.profile,v);if(linked&&!edit)return keyName(linked.name)===keyName(state.profile.name)?'':button('changeMonth','Roster name · '+linked.name+' · Change','plain');
- return '<section class="card"><label>Choose your name for '+esc(fmt(v.month,{month:'long',year:'numeric'}))+'<select id="monthName"><option value="">Select roster name</option>'+v.rows.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+'</option>').join('')+'</select></label>'+button('linkMonth','Use for this month','primary')+'</section>';
-}
 function duty(profile,date){
  if(profile?.team==='Management')return status([0,6].includes(parseDate(date).getDay())||events29(date).length?'X':'');
  const roster=profile&&latest(monthKey(date),profile.team);
@@ -433,7 +439,7 @@ function duty(profile,date){
   if(!active294(p,date))return status('-');
   if(loan294(p,date))return staffDay({name:profile.name,days:[]},profile.team,date);
  }
- if(roster&&!row)return {...status(null),label:"Check profile",detail:"Choose your name in My Roster"};
+ if(roster&&!row)return {...status(null),label:"Check profile",detail:"Check your name in Settings → Edit Profile"};
  return row?staffDay(row,profile.team,date):status(null);
 }
 async function result(request){
@@ -672,11 +678,12 @@ function home(){
 }
 
 function monthGrid(){
+ let review=false;
  const month=monthKey(state.date),offset=(parseDate(month).getDay()+6)%7;
  let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<div class="weekday">'+d+'</div>').join('')+'<span></span>'.repeat(offset);
- for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);cells+='<button class="day '+(day===state.date?'selected':'')+(events294(day).length?' eventDay294':'')+(events29(day).length?' holidayDay29':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label+' '+events294(day).map(([,e])=>e.title).join(' '))+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
+ for(let n=1;n<=daysIn(month);n++){const day=dayDate(month,n),s=duty(state.profile,day);if(s.type==='review')review=true;cells+='<button class="day '+(day===state.date?'selected':'')+(events294(day).length?' eventDay294':'')+(events29(day).length?' holidayDay29':'')+'" data-date="'+day+'" aria-label="'+esc(fmt(day)+' '+s.label+' '+events294(day).map(([,e])=>e.title).join(' '))+'">'+n+'<span class="dot '+s.type+'"></span></button>'}
  const s=duty(state.profile,state.date);
- return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small>'+holiday29(state.date)+reminders294(state.date)+'<div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>';
+ return '<h1>My Roster</h1><div class="card"><div class="controls">'+button('prevMonth','‹')+'<strong>'+fmt(month,{month:'long',year:'numeric'})+'</strong>'+button('nextMonth','›')+'</div><div class="calendar">'+cells+'</div></div><div class="card"><small>'+fmt(state.date)+'</small>'+holiday29(state.date)+reminders294(state.date)+'<div class="row"><strong>'+esc(s.detail)+'</strong>'+badge(s)+'</div></div>'+ '<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span class="eventKey294">Event</span>'+(review?'<span class="reviewKey">Check roster</span>':'')+'</div>';
 }
 
 function roster(){
@@ -684,8 +691,8 @@ function roster(){
  if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
  const dest=duty(state.profile,state.date).destination;
  const doc=dest?latest(monthKey(state.date),dest):v;
- return monthGrid()+'<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span class="eventKey294">Event</span><span>Check roster</span></div>'+
- (state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(doc))+(dest?'':monthPicker(v));
+ return monthGrid()+
+ (state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(doc));
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
@@ -866,7 +873,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4.3<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
@@ -894,14 +901,7 @@ function render(){
  }
  bind('refresh',async()=>{if(offline){if(navigator.onLine)location.reload();else notify('Connect to sync your roster.');return}await refreshing;if(await refresh(true))render()});
 
- const bindLink=()=>bind('linkMonth',()=>{
- const profile=state.profile,v=latest(monthKey(state.date),profile.team);
- const pick=byId('monthName'),row=v?.rows[Number(pick.value)];
- if(!pick.value||!row||row.name!==pick.selectedOptions[0].textContent)return notify('Select your roster name.');
- if(!confirm('Use '+row.name+' for '+v.month.slice(0,7)+' on this device?'))return;
- localStorage.setItem(monthLinkKey(profile,v),keyName(row.name));render();
- });
- bindLink();bind('changeMonth',()=>{const v=latest(monthKey(state.date),state.profile.team);byId('changeMonth').outerHTML=monthPicker(v,true);bindLink()});bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
+ bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});
  if(byId('teamDate'))byId('teamDate').onchange=e=>{if(e.target.value){state.date=e.target.value;render()}};
  bind('appearance',()=>{document.body.classList.toggle('light');applyTheme281();localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});
@@ -997,12 +997,22 @@ function positionedRows(words,count){
  if(!out.length)throw new Error('No staff rows detected. Use the manual grid.');
  return out;
 }
+function workbook2943(file,dates=false){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker('./import2943.js');
+  const finish=(book,error)=>{clearTimeout(timer);worker.terminate();if(error)reject(Error(error));else resolve(book)};
+  const timer=setTimeout(()=>finish(null,'Import took too long. Export only the required cells.'),20000);
+  worker.onmessage=e=>finish(e.data.book,e.data.error);
+  worker.onerror=worker.onmessageerror=()=>finish(null,'Excel reader unavailable. Reopen ShiftDez online and retry.');
+  worker.postMessage({file,dates});
+ });
+}
 async function extract(file,month){
  await checkFile(file,file.name,true);
  const count=daysIn(month+'-01');const name=file.name.toLowerCase();
  if(/\.(xlsx|xls|csv)$/.test(name)){
    if(!window.XLSX)await loadScript('./xlsx.full.min.js');
-   const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellHTML:false,cellFormula:false,bookVBA:false});let lastError;
+   const book=await workbook2943(file);let lastError;
    for(const sheetName of book.SheetNames){
      const sheet=book.Sheets[sheetName];
      if(!sheet?.['!ref'])continue;
@@ -1637,7 +1647,7 @@ function parseDates29(rows,date1904=false){
 async function readDates29(file){
  if(!file||!file.name.toLowerCase().endsWith('.xlsx')||file.size>1048576)throw Error('Choose an .xlsx file up to 1 MB.');
  if(!window.XLSX)await loadScript('./xlsx.full.min.js');
- const book=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array',cellHTML:false,cellFormula:true,sheetRows:1002});
+ const book=await workbook2943(file,true);
  if(book.SheetNames.length!==1)throw Error('Use one worksheet only.');
  const sheet=book.Sheets[book.SheetNames[0]],ref=sheet['!fullref']||sheet['!ref'];
  if(!ref)throw Error('Empty worksheet.');

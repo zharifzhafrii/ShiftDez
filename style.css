@@ -13,7 +13,7 @@
 .legend span:nth-child(3):before{color:#87909b}
 .legend span:nth-child(4):before{color:#d8b7ff}
 .dot.unknown{background:transparent;border:1px solid #87909b}
-.legend span:last-child:before{content:"●";color:#ff8585}
+.legend span.reviewKey:before{content:"●";color:#ff8585}
 #only{width:auto}
 details{padding:16px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 summary{cursor:pointer}
@@ -427,21 +427,29 @@ body.light{--event294:#165bb6}
 .event294 strong,.event294 small{display:block}
 .event294 strong{color:var(--event294)}
 #tabContent[data-screen="Roster"]>.list-button{width:100%;margin-inline:0;box-sizing:border-box}
-#changeMonth{font-size:14px;color:var(--muted)}
-#tabContent[data-screen="Team"]>h1{margin-bottom:12px}
+#tabContent[data-screen="Team"]>h1{margin:0 0 16px}
 #tabContent[data-screen="Team"]>.controls{margin:0 0 16px}
 #tabContent[data-screen="Team"]>.controls>*{height:46px;min-width:0;padding-block:0}
-#tabContent[data-screen="Team"]>.card.summary294:has(>.list-button){margin:0 0 24px;display:block;padding:3px 16px 12px}
+#tabContent[data-screen="Team"]>.card.summary294:has(>.list-button){margin:0;display:block;padding:3px 16px 12px}
 #tabContent[data-screen="Team"]>.summary294.card>.list-button{display:flex;flex-direction:row;gap:10px;justify-content:space-between;align-items:center;padding:13px 0;min-height:51px;background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
 #tabContent[data-screen="Team"]>.summary294.card>.list-button:active{background:var(--bg)}
 .summary294 b{flex:none;text-align:right}
 .summary294 b small{display:inline-block;font-size:12px;margin:0 0 0 6px;color:var(--muted);font-weight:400}
 #tabContent[data-screen="Team"]>.summary294.card:not(.people29)>.row{padding:13px 0 7px}
-#tabContent[data-screen="Team"]>h2{margin:24px 0 12px}
+#tabContent[data-screen="Team"]>h2{margin:32px 0 12px}
 #tabContent[data-screen="Team"]>#teamSearch{margin:0}
-#tabContent[data-screen="Team"]>.tick27{margin:12px 0 16px}
+#tabContent[data-screen="Team"]>.tick27{margin:0}
 #tabContent[data-screen="Team"] .people29 [data-person]{gap:10px;padding:16px 0}
 #tabContent [data-person][hidden],#fields294 [hidden]{display:none!important}
 #tabContent [data-person] small{display:inline-block;line-height:1.45;margin-top:4px}
 #tabContent .row .badge{max-width:48%;white-space:normal;text-align:center}
 #tools27 input,#tools27 select{min-width:0;max-width:100%}
+
+/* ShiftDez 2.9.4.3 */
+#app #tabContent[data-screen="Team"]>.people29{margin:0 0 16px}
+#app #tabContent[data-screen="Team"]>label.tick27{align-items:center;gap:8px;min-height:44px;line-height:24px;padding:12px 0 8px;margin:0}
+#app #tabContent label.tick27 #only{width:16px!important;min-width:16px;height:16px;margin:0;border-radius:4px}
+#tabContent[data-screen="Roster"] .legend{display:flex;flex-flow:row wrap;justify-content:center;gap:8px 12px;width:100%;line-height:1.4}
+#tabContent[data-screen="Roster"] .legend span:before{flex:none;content:""}
+#tabContent[data-screen="Roster"] .legend .eventKey294:before{background:var(--event294)}
+#tabContent[data-screen="Roster"] .legend .reviewKey:before{background:#ff8585}

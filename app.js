@@ -269,10 +269,31 @@ function latest(month,team){
  }
  return {...sources[0],rows:[...staff.values()],sources};
 }
+function monthLinkKey(profile,v){
+ return 'sd.monthLink.'+JSON.stringify([state.session?.user?.id,profile.team,keyName(profile.name),v.month,v.id]);
+}
+function monthMatch(profile,v){
+ if(!v||!profile)return null;
+ const key=keyName(profile.name), exact=v.rows.find(r=>keyName(r.name)===key);
+ if(exact)return exact;
+ const clean=x=>keyName(x).normalize('NFC').replace(/[​﻿]/g,'');
+ const target=clean(full293(profile.team,profile.name));
+ const hits=v.rows.filter(r=>clean(r.name)===clean(key)||clean(full293(profile.team,r.name))===target);
+ const auto=hits.length===1?hits[0]:null;
+ try{
+ const pinned=localStorage.getItem(monthLinkKey(profile,v));
+ return (pinned&&v.rows.find(r=>keyName(r.name)===pinned))||auto;
+ }catch{return auto}
+}
+function monthPicker(v,edit=false){
+ if(!v?.rows.length)return '';const linked=monthMatch(state.profile,v);if(linked&&!edit)return keyName(linked.name)===keyName(state.profile.name)?'':button('changeMonth','Roster name · '+esc(linked.name)+' · Change','plain');
+ return '<section class="card"><label>Choose your name for '+esc(fmt(v.month,{month:'long',year:'numeric'}))+'<select id="monthName"><option value="">Select roster name</option>'+v.rows.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+'</option>').join('')+'</select></label>'+button('linkMonth','Use for this month','primary')+'</section>';
+}
 function duty(profile,date){
  if(profile?.team==='Management')return status([0,6].includes(parseDate(date).getDay())||events29(date).length?'X':'');
  const roster=profile&&latest(monthKey(date),profile.team);
- const row=roster?.rows.find(r=>keyName(r.name)===keyName(profile.name));
+ const row=monthMatch(profile,roster);
+ if(roster&&!row)return {...status(null),label:"Check profile",detail:"Choose your name in My Roster"};
  return row?staffDay(row,profile.team,date):status(null);
 }
 async function result(request){
@@ -345,11 +366,11 @@ function access(){
  };
 }
 let refreshing;
-function refresh(){
- if(!refreshing)refreshing=loadVersions().finally(()=>refreshing=null);
+function refresh(force=false){
+ if(!refreshing)refreshing=loadVersions(force).finally(()=>refreshing=null);
  return refreshing;
 }
-async function loadVersions(){
+async function loadVersions(force=false){
  const uid=state.session?.user?.id;
  if(!uid||closing||offline)return false;
  const actual=await result(db.rpc('shiftly_role'));
@@ -368,7 +389,7 @@ async function loadVersions(){
    return false;
  }
  const snap=await shelf.get('roster').catch(()=>null);
- const known=new Map((shelf.valid(snap,uid)?snap.versions:[]).map(v=>[v.id,v]));
+ const known=new Map((!force&&shelf.valid(snap,uid)?snap.versions:[]).map(v=>[v.id,v]));
  const meta=[];
  for(let start=0;;start+=500){
    const page=await result(db.from('rosters').select('id,month,team,full_team,created_at,original_path,edited29').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+499));
@@ -515,7 +536,7 @@ function monthGrid(){
 function roster(){
  const v=latest(monthKey(state.date),state.profile?.team);
  if(!offline&&!navigator.connection?.saveData&&v?.sources.some(r=>/\.pdf$/i.test(r.original_path)))import('./pdf.min.mjs').catch(()=>{});
- const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
+ const extra=duty(state.profile,state.date).transferred?originals(latest(monthKey(state.date),'Digital Editorial')).replace('View Original Roster','View Digital Original'):'';return monthPicker(v)+monthGrid()+extra+`<div class="legend"><span>Duty</span><span>Reading</span><span>Off</span><span>Leave</span><span>Holiday</span><span>Check roster</span></div>`+(state.profile?.team==='Management'?button('archive29','Roster Archive','list-button'):originals(v));
 }
 function teamView(){
  const v=latest(monthKey(state.date),state.team);
@@ -696,7 +717,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.3<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.3.1<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
@@ -722,9 +743,16 @@ function render(){
    byId('teamSearch').oninput=filter;
    byId('only').onchange=filter;
  }
- bind('refresh',async()=>{if(offline){if(navigator.onLine)location.reload();else notify('Connect to sync your roster.');return}if(await refresh())render()});
+ bind('refresh',async()=>{if(offline){if(navigator.onLine)location.reload();else notify('Connect to sync your roster.');return}await refreshing;if(await refresh(true))render()});
 
- bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
+ const bindLink=()=>bind('linkMonth',()=>{
+ const profile=state.profile,v=latest(monthKey(state.date),profile.team);
+ const pick=byId('monthName'),row=v?.rows[Number(pick.value)];
+ if(!pick.value||!row||row.name!==pick.selectedOptions[0].textContent)return notify('Select your roster name.');
+ if(!confirm('Use '+row.name+' for '+v.month.slice(0,7)+' on this device?'))return;
+ localStorage.setItem(monthLinkKey(profile,v),keyName(row.name));render();
+ });
+ bindLink();bind('changeMonth',()=>{const v=latest(monthKey(state.date),state.profile.team);byId('changeMonth').outerHTML=monthPicker(v,true);bindLink()});bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});
  if(byId('teamDate'))byId('teamDate').onchange=e=>{if(e.target.value){state.date=e.target.value;render()}};
  bind('appearance',()=>{document.body.classList.toggle('light');applyTheme281();localStorage.setItem('shiftly.theme',document.body.classList.contains('light')?'light':'dark');render()});

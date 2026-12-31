@@ -445,9 +445,9 @@ body.light{--event294:#165bb6}
 #tabContent .row .badge{max-width:48%;white-space:normal;text-align:center}
 #tools27 input,#tools27 select{min-width:0;max-width:100%}
 
-/* ShiftDez 2.9.4.3 */
+/* ShiftDez 2.9.4.3b */
 #app #tabContent[data-screen="Team"]>.people29{margin:0 0 16px}
-#app #tabContent[data-screen="Team"]>label.tick27{align-items:center;gap:8px;min-height:44px;line-height:24px;padding:12px 0 8px;margin:0}
+#app #tabContent[data-screen="Team"]>label.tick27{align-items:center;gap:8px;min-height:44px;line-height:18px;padding:23px 0 3px;margin:0}
 #app #tabContent label.tick27 #only{width:16px!important;min-width:16px;height:16px;margin:0;border-radius:4px}
 #tabContent[data-screen="Roster"] .legend{display:flex;flex-flow:row wrap;justify-content:center;gap:8px 12px;width:100%;line-height:1.4}
 #tabContent[data-screen="Roster"] .legend span:before{flex:none;content:""}

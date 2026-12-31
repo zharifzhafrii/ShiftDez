@@ -563,8 +563,8 @@ async function loadVersions(force=false){
  if(state.versions.some(v=>!data.some(d=>d.id===v.id)))document.querySelector('.photoView')?.close();
  await Promise.all([loadDates29(uid,shelf.valid(snap,uid)?snap:null),directory293(uid,shelf.valid(snap,uid)?snap:null)]);
  if(closing||offline||deviceUser()!==uid)return false;
- state.versions=data;
- await cacheLatest();queuePreviews();
+ state.versions=data;onlineSync2943=Date.now();
+ await cacheLatest();queuePreviews();offlineReadiness();
  return true;
 }
 async function initialize(){
@@ -704,7 +704,7 @@ function teamView(){
  <div class="controls">${button('prevDay','‹')}<input id="teamDate" type="date" value="${state.date}">${button('nextDay','›')}</div>
  ${holiday29(state.date)}${reminders294(state.date)}${teamSummary(state.date)}
  <h2>${label294(state.team)}</h2><input type="search" id="teamSearch" placeholder="Search name">
- <label class="tick27"><input type="checkbox" id="only"> On duty only</label>
+ <label class="tick27"><input type="checkbox" id="only"> Show on duty only</label>
  <div class="card people29">${people||'No roster'}</div>${originals(v)}`;
 }
 const noticeRevision='2026-12-20.3';
@@ -873,7 +873,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4.3<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4.3b<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
@@ -899,7 +899,28 @@ function render(){
    byId('teamSearch').oninput=filter;
    byId('only').onchange=filter;
  }
- bind('refresh',async()=>{if(offline){if(navigator.onLine)location.reload();else notify('Connect to sync your roster.');return}await refreshing;if(await refresh(true))render()});
+ bind('refresh',async e=>{
+  const btn=e.currentTarget;
+  if(btn.disabled)return;
+  if(!navigator.onLine){notify('Connect to sync your roster.');return}
+  if(offline){location.reload();return}
+  btn.disabled=true;btn.setAttribute('aria-busy','true');
+  const panel=byId('offlineReady');if(panel)panel.textContent='Refreshing…';
+  try{
+   await refreshing;
+   if(closing||offline||!state.role)return;
+   if(await refresh(true)&&!closing&&!offline&&state.role){
+    if(btn.isConnected)render();
+    notify(savedOffline?'Roster refreshed.':'Roster updated online. '+failure281);
+   }
+  }catch(err){
+   if(btn.isConnected&&panel)panel.textContent='Refresh failed. Try again.';
+   report(err);
+  }finally{
+   btn.disabled=false;btn.removeAttribute('aria-busy');
+   if(btn.isConnected&&panel?.textContent==='Refreshing…')offlineReadiness();
+  }
+ });
 
  bind('prevMonth',()=>{state.date=shiftMonth(state.date,-1);render()});bind('nextMonth',()=>{state.date=shiftMonth(state.date,1);render()});bind('prevDay',()=>{state.date=shiftDate(state.date,-1);render()});bind('nextDay',()=>{state.date=shiftDate(state.date,1);render()});
  document.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{state.date=b.dataset.date;render()});

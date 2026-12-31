@@ -5,13 +5,22 @@ const lease2943=(()=>{
  let floor=0,tick=0;
  const key='shiftdez.clock.'+location.pathname.replace(/index[.]html$/,'');
  async function anchor(){
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),4000);
-  try{
-   const res=await fetch('./index.html?clock='+crypto.randomUUID(),{method:'HEAD',cache:'no-store',signal:ctl.signal});
-   const stamp=Date.parse(res.headers.get('Date'))+Number(res.headers.get('Age')||0)*1000;
-   if(!res.ok||!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>120000)throw Error('Check automatic date and time.');
-   floor=stamp;tick=performance.now();localStorage.setItem(key,String(stamp));return stamp;
-  }finally{clearTimeout(timer)}
+  let issue='network';
+  for(const path of ['./sw.js','./index.html']){
+   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
+   try{
+    const res=await fetch(path+'?sync='+Date.now()+'-'+Math.random().toString(36).slice(2),{method:'GET',cache:'no-store',signal:ctl.signal,mode:'same-origin'});
+    if(!res.ok)continue;
+    const date=Date.parse(res.headers.get('Date')),age=Number(res.headers.get('Age')||0);
+    if(!Number.isFinite(date))continue;
+    const wall=Date.now();
+    const stamp=Math.abs(date-wall)<=120000?date:date+age*1000;
+    if(!Number.isFinite(stamp)||age<0||Math.abs(wall-stamp)>120000){issue='clock';continue}
+    try{localStorage.setItem(key,String(stamp))}catch{issue='storage';break}
+    floor=stamp;tick=performance.now();return stamp;
+   }catch{}finally{clearTimeout(timer)}
+  }
+  throw Error(issue);
  }
  function now(){
   try{
@@ -164,8 +173,11 @@ async function cacheLatest(){
  if(!id||closing||deviceUser()!==id)return;
  offline=false;
  let stamp;
- try{stamp=await lease2943.anchor()}catch{
-  savedOffline=false;failure281='Offline refresh unavailable. Check automatic date and time, then refresh online.';return;
+ try{stamp=await lease2943.anchor()}catch(e){
+  if(closing||offline||deviceUser()!==id||!state.role)return;
+  savedOffline=false;
+  failure281=e.message==='storage'?'Offline storage unavailable.':e.message==='clock'?'Offline copy pending · Verify device time.':'Offline copy pending · Retry online.';
+  return;
  }
  if(closing||offline||deviceUser()!==id||!state.role)return;
  const versions=latestOnly();
@@ -286,10 +298,15 @@ function attachOffline(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lastSync)enforceExpiry()});
 }
 
+let onlineSync2943=0;
 function offlineReadiness(){
  const panel=byId('offlineReady');
  if(!panel)return;
- if(!savedOffline){panel.textContent=failure281||'Offline copy unavailable. Connect and refresh your roster.';return}
+ if(!savedOffline){
+  const status=failure281||'Offline copy unavailable.';
+  panel.textContent=onlineSync2943&&!offline?'Updated: '+stamp281(onlineSync2943)+' · '+status:status;
+  return;
+ }
  const stamp=stamp281(lastSync);
  panel.textContent='Last synced: '+stamp;
  const controller=navigator.serviceWorker?.controller;
@@ -297,8 +314,8 @@ function offlineReadiness(){
   panel.textContent+=' · Reopen online to finish offline setup.';return;
  }
  caches.keys().then(async names=>{
-  if(!names.includes('shiftdez-shell-2.9.4.3'))return false;
-  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.9.4.3');
+  if(!names.includes('shiftdez-shell-2.9.4.3b'))return false;
+  await verified281(deviceUser(),lastSync);const cache=await caches.open('shiftdez-shell-2.9.4.3b');
   const files=['./supabase-2.120.1.js','./','./index.html','./app.js','./offline.js','./splash.js','./style.css','./config.js'];
   return (await Promise.all(files.map(path=>cache.match(path)))).every(Boolean);
  }).then(ready=>{

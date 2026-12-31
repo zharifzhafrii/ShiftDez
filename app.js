@@ -444,8 +444,8 @@ function duty(profile,date){
 }
 async function result(request){
  let timer;
- const {data,error}=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Network timeout')),30000)})]).finally(()=>clearTimeout(timer));
- if(error)throw error;
+ const {data,error,status}=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Network timeout')),30000)})]).finally(()=>clearTimeout(timer));
+ if(error){if(status===401||status===403)throw Object.assign(Error(error.message),{status});throw error}
  return data;
 }
 // Display preferences only. Roles and MFA come from the server.
@@ -504,9 +504,10 @@ function access(){
        if(prior?.user?.is_anonymous)state.session=prior;
        else try{
        if(Number(localStorage.getItem('sd.cooldown'))>Date.now())throw Object.assign(Error('rate limit'),{status:429});
-       state.session=(await result(db.auth.signInAnonymously({options:await captcha28()}))).session;}catch(e){if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
+       state.session=(await result(db.auth.signInAnonymously({options:await captcha28()}))).session;}catch(e){usage2944.login=true;if(e.status===429)localStorage.setItem('sd.cooldown',Date.now()+60000);throw e}
      }
      const response=await result(db.rpc('shiftdez_code',{pin:form.querySelector('input').value,rotate:false}));
+     if(response!=='ok')usage2944.login=true;
      if(response?.startsWith('Too many attempts.')||response?.startsWith('Temporarily unavailable'))return notify(response);if(response!=='ok'){
       sessionStorage.setItem('sd.pinWait294',String(Date.now()+1800));
       throw Error(response);
@@ -517,15 +518,46 @@ function access(){
    finally{form.reset();form.querySelector('button').disabled=false}
  };
 }
+const usage2944={login:false,sync:false,busy:false,day:'',retry:0};
+async function record2944(uid){
+ const u=usage2944;
+ try{
+  const day=uid+'|'+malaysiaToday();
+  if(u.busy||performance.now()<u.retry||(day===u.day&&!u.login&&!u.sync))return;
+  const ua=navigator.userAgent||'';
+  const os=/Android/i.test(ua)?'Android':/iPhone|iPod|iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'iOS':'Other';
+  const login=u.login,sync=u.sync;
+  u.busy=true;u.login=u.sync=false;
+  try{
+   await result(db.rpc('record_usage2944',{os_name:os,app_version:'2.9.4.4',login_error:login,sync_error:sync}));
+   u.day=day;
+  }catch{u.login||=login;u.sync||=sync;u.retry=performance.now()+300000}
+  finally{u.busy=false}
+ }catch{}
+}
+async function summary2944(box){
+ box.textContent='Loading…';
+ try{
+  const x=await result(db.rpc('usage_summary2944'));
+  if(!box.isConnected||security.locked||!state.admin||state.role!=='super_admin'||security.until<=Date.now())return;
+  const card=(title,rows)=>'<section class="card"><h2>'+title+'</h2>'+Object.entries(rows).map(([k,n])=>'<p>'+esc(k)+' <strong style="float:right">'+Number(n)+'</strong></p>').join('')+'</section>';
+  box.innerHTML=card('Synced accounts',{'Today':x.today,'7 days':x.week,'30 days':x.month})+
+   card('Platform · 7 days',{iOS:0,Android:0,Other:0,...x.os})+card('Version · 7 days',x.versions||{})+
+   card('Accounts reporting issues · 7 days',{'Sign-in':x.login,'Sync':x.sync})+
+   '<p class="note">Malaysia time · From V2.9.4.4. Counts accounts, including anonymous sessions. Errors appear only after a successful sync in the same tab.</p>';
+ }catch{if(box.isConnected)box.textContent='Analytics unavailable. Check the migration and your admin session.'}
+}
+
 let refreshing;
 function refresh(force=false){
- if(!refreshing)refreshing=loadVersions(force).finally(()=>refreshing=null);
+ if(!refreshing)refreshing=loadVersions(force).catch(e=>{usage2944.sync=true;if([401,403].includes(e.status)||e.code==="PGRST301")stopOffline("session");throw e}).finally(()=>refreshing=null);
  return refreshing;
 }
 async function loadVersions(force=false){
  const uid=state.session?.user?.id;
  if(!uid||closing||offline)return false;
  const actual=await result(db.rpc('shiftly_role'));
+ if(closing||offline||deviceUser()!==uid)return false;
  state.role=actual;
  if(actual==='user'&&!state.session?.user.is_anonymous&&(state.session?.user.email||state.session?.user.is_anonymous===false)){
   const member=await result(db.from('members').select('role').eq('user_id',uid).maybeSingle());
@@ -551,7 +583,7 @@ async function loadVersions(force=false){
   const key=v.month+'|'+(v.team==='Editors'?'TV Editorial':v.team);
   if(seen.has(key))return false;seen.add(key);return true;
  }).filter(v=>!['Business','Putrajaya','Didik','Trainees','Other'].includes(v.team)||!consolidated.get(v.month));
- const missing=current.filter(v=>!known.has(v.id)||known.get(v.id).original_path!==v.original_path);
+ const missing=current.filter(v=>!known.has(v.id)||docKey(known.get(v.id))!==docKey(v));
  for(let i=0;i<missing.length;i+=30){
   const rows=await result(db.from('rosters').select('id,rows').in('id',missing.slice(i,i+30).map(v=>v.id)));
   for(const row of rows)known.set(row.id,row);
@@ -564,7 +596,8 @@ async function loadVersions(force=false){
  await Promise.all([loadDates29(uid,shelf.valid(snap,uid)?snap:null),directory293(uid,shelf.valid(snap,uid)?snap:null)]);
  if(closing||offline||deviceUser()!==uid)return false;
  state.versions=data;onlineSync2943=Date.now();
- await cacheLatest();queuePreviews();offlineReadiness();
+ await cacheLatest();offlineReadiness();
+ usage2944.sync||=!!(dateIssue29||stale294);if(!closing&&!offline&&deviceUser()===uid)void record2944(uid);
  return true;
 }
 async function initialize(){
@@ -707,7 +740,7 @@ function teamView(){
  <label class="tick27"><input type="checkbox" id="only"> Show on duty only</label>
  <div class="card people29">${people||'No roster'}</div>${originals(v)}`;
 }
-const noticeRevision='2026-12-20.3';
+const noticeRevision='2026-12-31.4';
 const noticeCopy={
  en:['Privacy & Usage Notice','About ShiftDez',
  "ShiftDez helps you check monthly rosters. It is independent of your organisation.",
@@ -717,7 +750,7 @@ const noticeCopy={
  'Installing ShiftDez does not grant the developer or administrators remote control of your device.',
  'Data & confidentiality',
  "No email or registration is needed for team access. This device saves your profile and preferences. Admin accounts also save the selected team, roster name and display name.",
- "We process access details, rosters and original files. Providers may keep technical logs. We record admin actions and session details for security. This device automatically saves current previews and schedules for up to seven days after sync. Access changes apply on reconnection. Sign out to clear local copies.",
+ "We process access details, rosters and original files. Providers may keep technical logs. We record admin actions and session details for security. Roster and recent previews stay available in this open session for up to 8 hours after sync. Reopen online. Access is checked on reconnection. Usage statistics include account ID, date, platform, version and error flags. Records older than 30 calendar days are cleared on the next report.",
  "Keep the code and rosters confidential. Share only with authorised colleagues.",
  'Security & responsibility',
  "The provider takes reasonable precautions, uses legitimate software and is committed to complying with applicable laws.",
@@ -735,7 +768,7 @@ const noticeCopy={
  'Pemasangan ShiftDez tidak memberikan pembangun atau pentadbir aplikasi kuasa untuk mengawal peranti anda dari jarak jauh.',
  'Data & kerahsiaan',
  "Akses pasukan tidak memerlukan pendaftaran atau e-mel. Profil dan tetapan disimpan pada peranti anda. Bagi pentadbir, pasukan, nama dalam roster dan nama paparan turut disimpan dalam akaun.",
- "Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Tindakan dan sesi pentadbir direkodkan untuk keselamatan. Peranti menyimpan jadual dan pratonton semasa secara automatik sehingga tujuh hari selepas penyelarasan. Perubahan akses berkuat kuasa apabila kembali dalam talian. Log keluar untuk memadam salinan setempat.",
+ "Sistem memproses maklumat akses, jadual dan fail asal. Penyedia perkhidmatan mungkin menyimpan log teknikal. Tindakan dan sesi pentadbir direkodkan untuk keselamatan. Jadual dan pratonton terkini boleh dilihat dalam sesi ini sehingga 8 jam selepas penyelarasan. Internet diperlukan untuk membuka semula aplikasi. Akses disemak apabila sambungan pulih. Statistik merangkumi ID akaun, tarikh, platform, versi dan penanda ralat. Rekod melebihi 30 hari kalendar dipadam apabila laporan seterusnya diterima.",
  "Rahsiakan kod akses dan jadual. Kongsi hanya dengan rakan yang dibenarkan.",
  'Keselamatan & tanggungjawab',
  "Penyedia perkhidmatan mengambil langkah keselamatan yang munasabah, menggunakan perisian yang sah dan komited untuk mematuhi undang-undang.",
@@ -873,7 +906,7 @@ function settings(){
  ${row('openArchive','Roster Archive',true)}<button class="srow" id="refresh">${icon("refresh")}<div>Refresh Roster<small id="offlineReady" role="status"></small></div></button></section><section>
  ${row('checkUpdate','Check for Updates')}${row('share','Share App')}${row('readNotice','Privacy & Usage Notice',true)}</section>
  ${installPanel()}${admin()?'<section>'+row('admin','Admin Access',true)+'</section>':''}
- ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4.3b<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
+ ${!standalone()&&!admin()?'<div class="installSpace286" aria-hidden="true"></div>':''}${button('signout','Sign Out','plain')}<p class="footer">ShiftDez V2.9.4.4<br>Know your shift. Own your day.<br>© 2026 MZZAD. All rights reserved.</p></div>`;
 }
 function render(){
  state.day29=malaysiaToday();
@@ -1259,7 +1292,7 @@ async function showGuard28(box){
   const closed=status.closed===true;
   panel.innerHTML='<h2>'+(closed?'Emergency lockdown active':'Team access open')+'</h2><p class="note">Incorrect team codes this window · '+Number(status.failed)+'<br>Roster records · '+(Number(status.bytes)/1048576).toFixed(2)+' MB (excludes files)</p>'+
    (status.failed>=15?'<p role="alert">Repeated incorrect codes. Check Activity Log and Session Management. If the code was shared, change it under Team Access Code.</p>':'')+
-   '<p class="note">Lockdown stops new roster requests for users and admins, and pauses publishing. Super Admin retains recovery access. Offline copies may remain for up to seven days.</p>'+
+   '<p class="note">Lockdown stops new roster requests for users and admins, and pauses publishing. Super Admin retains recovery access. Open offline sessions may retain data until reconnection or expiry. Older versions may retain copies longer.</p>'+
    (closed?'<p class="note">Change the Team Access Code before reopening if it was shared.</p>'+button('resume28','Restore Team Access','primary'):
     button('reset28','Require Team Code Again','list-button')+button('lock28','Emergency Lockdown','list-button'));
   for(const action of ['lock','resume','reset']){
@@ -1336,7 +1369,7 @@ function adminView(){
  const owner=state.role==='super_admin',page=security.page;
  if(['import','code','members'].includes(page))return adminForm();
  const actions=[['import','Import Roster'],['manage','Manage Rosters'],['dates29','Important Dates'],['security','Security Settings']];
- if(owner)actions.push(['staff293','Staff Management'],['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
+ if(owner)actions.push(['usage2944','Usage Analytics'],['staff293','Staff Management'],['code','Team Access Code'],['members','Manage Admins'],['audit','Activity Log'],['sessions','Session Management']);
  const title=actions.find(a=>a[0]===page)?.[1]||'Admin Access';
  app.innerHTML='<main class="admin27"><div class="controls">'+button('adminBack','‹ Back')+'<small>'+(owner?'Super Admin':'Admin')+'</small></div><h1>'+title+'</h1><div id="tools27"></div>'+button('lock27','Lock Admin Access','plain')+'</main>';
  const box=byId('tools27');
@@ -1345,6 +1378,7 @@ function adminView(){
  if(page==='menu'){
   box.innerHTML='<p class="note">MFA verified · Locks after 10 minutes of inactivity</p>'+actions.map(([id,t])=>button('tool'+id,t+'  ›','list-button')).join('');
   for(const [id] of actions)bind('tool'+id,()=>{security.page=id;adminView()});
+ }else if(owner&&page==='usage2944'){summary2944(box)
  }else if(owner&&page==='staff293'){staffAdmin293(box)
  }else if(page==='dates29'){datesAdmin29(box)
  }else if(page==='security'){
@@ -1480,7 +1514,7 @@ async function sync(){
     await shelf.clear();
    }
    location.reload();
-  }catch{/* Temporary connection failure: retain the original expiry. */}
+  }catch(e){if([401,403].includes(e.status)||e.code==='PGRST301')stopOffline('session');else usage2944.sync=true}
   finally{updating=false}
   return;
  }
@@ -1488,10 +1522,10 @@ async function sync(){
  updating=true;
  try{
    const prevNames=JSON.stringify([names293,items294,stale294]),prevCalendar=dateStamp29,prevIssue=dateIssue29,prevDay=state.day29;
-   const previous=state.versions.map(v=>v.id).join(',');
+   const previous=state.versions.map(docKey).join(',');
    const role=state.role;
    if(await refresh()&&!state.admin&&document.querySelector('nav')&&
-      (prevNames!==JSON.stringify([names293,items294,stale294])||prevCalendar!==dateStamp29||prevIssue!==dateIssue29||prevDay!==malaysiaToday()||role!==state.role||previous!==state.versions.map(v=>v.id).join(',')||state.tab==='Home'))render();
+      (prevNames!==JSON.stringify([names293,items294,stale294])||prevCalendar!==dateStamp29||prevIssue!==dateIssue29||prevDay!==malaysiaToday()||role!==state.role||previous!==state.versions.map(docKey).join(',')||state.tab==='Home'))render();
  }catch(error){if(!navigator.onLine||/fetch|network|timeout|load failed/i.test(error.message))await openOffline();else notify('Unable to refresh. Check connection.')}
  finally{updating=false}
 }
@@ -1537,7 +1571,7 @@ function start(){
  if(window.top!==window.self){app.textContent='Open ShiftDez directly in your browser.';return}
  if(localStorage.getItem('shiftly.theme')==='light')document.body.classList.add('light');applyTheme281();
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(monitorUpdates).catch(report);
- document.addEventListener('visibilitychange',sync);
+ let resumeTimer;document.addEventListener('visibilitychange',()=>{clearTimeout(resumeTimer);if(!document.hidden)resumeTimer=setTimeout(sync,200+Math.random()*800)});
  const poll=()=>setTimeout(async()=>{try{await sync()}finally{poll()}},240000+Math.random()*120000);
  poll();
  if(localStorage.getItem('sd.notice')!==noticeRevision)return showNotice(beginSession);beginSession();
